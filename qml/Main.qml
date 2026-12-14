@@ -140,8 +140,9 @@ Window {
     Component { id: searchPage; Search {} }
     Component { id: songsPage; Songs {} }
 
-    Item {
+    Rectangle {
         id: frame
+        color: "#000000"
         width: Math.min(540, app.width / app.unit)
         height: app.height / app.unit
         anchors.centerIn: parent

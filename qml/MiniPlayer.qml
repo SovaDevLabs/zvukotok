@@ -5,7 +5,7 @@ Rectangle {
     property var track: deck.current || ({})
     radius: 12
     color: Qt.darker(track.miniPlayer || "#454545", 1.65)
-    Art { x: 8; y: 8; width: 44; height: width; radius: 6; url: mini.track.cover || "" }
+    Art { x: 8; y: 8; width: 44; height: width; radius: 6; url: mini.visible ? mini.track.cover || "" : "" }
     Column {
         x: 64; width: parent.width - x - 96; spacing: 2
         anchors.verticalCenter: parent.verticalCenter

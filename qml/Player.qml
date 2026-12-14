@@ -33,7 +33,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(full.width - 58, full.height * 0.435); height: width
         y: 72 + Math.max(0, full.height - 775) * 0.14
-        url: full.song.cover || ""
+        url: full.visible ? full.song.cover || "" : ""
         pixels: 600; radius: 12
         MouseArea {
             anchors.fill: parent

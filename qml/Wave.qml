@@ -2,7 +2,7 @@ import QtQuick 2.12
 
 Item {
     id: wave
-    property bool playing: false
+    property int position: 0
     property color accent: "#f40371"
     clip: true
 
@@ -16,6 +16,9 @@ Item {
             xScale: wave.width / backdrop.width
             yScale: wave.height / backdrop.height
         }
+        // Reuse Media Hub position events. Never schedule a frame just for the background.
+        scale: wave.GraphicsInfo.api === GraphicsInfo.Software ? 1 :
+               1 + 0.026 * (1 - Math.cos(wave.position * Math.PI / 12000))
         transformOrigin: Item.Center
         property color tint: wave.accent
         onTintChanged: requestPaint()
@@ -66,13 +69,5 @@ Item {
             ribbon(-4, 179, 32, 96, 182, 38, 265, 172)
             ribbon(46, 209, 98, 107, 238, 193, 223, -10)
         }
-    }
-
-    SequentialAnimation {
-        running: wave.visible && wave.playing && Qt.application.state === Qt.ApplicationActive
-                 && wave.GraphicsInfo.api !== GraphicsInfo.Software
-        loops: Animation.Infinite
-        NumberAnimation { target: backdrop; property: "scale"; from: 1; to: 1.12; duration: 5400; easing.type: Easing.InOutSine }
-        NumberAnimation { target: backdrop; property: "scale"; from: 1.12; to: 1; duration: 5400; easing.type: Easing.InOutSine }
     }
 }

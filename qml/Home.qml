@@ -13,7 +13,7 @@ Item {
         width: parent.width
         height: controls.y + controls.height + 100
         accent: home.song.accent || "#f40371"
-        playing: deck.playing && !player.open && !web.active
+        position: home.visible && !player.open && !web.active ? deck.position : 0
     }
     Item {
         width: parent.width; height: 56
