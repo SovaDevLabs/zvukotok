@@ -26,7 +26,7 @@ Item {
     }
 
     function handleReturn(address) {
-        if (!address.startsWith("https://oauth.yandex.ru/verification_code?")) return false
+        if (!address.startsWith("http://127.0.0.1:48239/zvukotok/callback?")) return false
         if (!completed) {
             completed = true
             Qt.callLater(function() { page.authorized(address) })
@@ -162,7 +162,7 @@ Item {
                 browser.url = request.requestedUrl
         }
         onLoadingChanged: {
-            if (page.completed) return
+            if (page.completed || page.handleReturn(loadRequest.url.toString())) return
             if (loadRequest.status === WebEngineView.LoadStartedStatus)
                 page.failed = false
             else if (loadRequest.status === WebEngineView.LoadFailedStatus)

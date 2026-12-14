@@ -27,7 +27,7 @@ class SignInTest(unittest.TestCase):
         self.assertEqual(first["scope"], ["music:api-public"])
         self.assertEqual(first["force_confirm"], ["yes"])
         self.assertEqual(first["code_challenge_method"], ["S256"])
-        self.assertEqual(first["redirect_uri"], ["https://oauth.yandex.ru/verification_code"])
+        self.assertEqual(first["redirect_uri"], ["http://127.0.0.1:48239/zvukotok/callback"])
         self.assertNotIn("client_secret", first)
         again = parse_qs(urlsplit(signin.start(True)["url"]).query)
         self.assertNotIn("force_confirm", again)
@@ -85,7 +85,7 @@ class SignInTest(unittest.TestCase):
     @patch.object(signin.requests, "post")
     def test_reject_foreign_expired_and_cancelled(self, post):
         self.assertFalse(signin.begin("")["ok"])
-        self.assertFalse(signin.finish(self.begin().replace("yandex.ru", "example.org"))["ok"])
+        self.assertFalse(signin.finish(self.begin().replace("127.0.0.1", "example.org"))["ok"])
         self.assertFalse(signin.finish(self.begin() + "&state=extra")["ok"])
         self.assertFalse(signin.finish(self.begin() + "bad")["ok"])
         url = self.begin()
@@ -95,6 +95,22 @@ class SignInTest(unittest.TestCase):
         with patch.object(signin.time, "monotonic", return_value=float("inf")):
             self.assertFalse(signin.finish(url)["ok"])
         post.assert_not_called()
+
+    @patch.object(signin.requests, "post")
+    def test_only_one_opaque_code_on_exact_callback(self, post):
+        current = self.begin()
+        for invalid in [current.replace(":48239/", ":48238/"), current.replace("callback?", "callback/more?"),
+                        current + "#code=1234567", current.split("&")[0], current + "&state=duplicate"]:
+            self.assertFalse(signin.finish(invalid)["ok"])
+        self.assertEqual(signin.finish(current + "&code=second")["error"], "invalid_code")
+        self.assertEqual(signin.finish(self.begin().replace("1234567", "a%00b"))["error"], "invalid_code")
+        post.assert_not_called()
+        post.return_value = Mock(status_code=400)
+        opaque = self.begin().replace("1234567", "opaque_4-3.A%2BB%3D") + "#"
+        self.assertEqual(signin.finish(opaque)["error"], "exchange")
+        self.assertEqual(post.call_args.kwargs["data"]["code"], "opaque_4-3.A+B=")
+        self.assertEqual(signin.finish(opaque)["error"], "expired")
+        self.assertEqual(post.call_count, 1)
 
     @patch.object(signin.account, "login")
     def test_unlock_forget_and_tamper(self, login):

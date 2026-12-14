@@ -17,7 +17,8 @@ import account
 # Public identifier of Звукоток registered with Yandex ID. The client uses PKCE.
 _PUBLIC_CLIENT_ID = "6119a0b3c5a546b9bab24edb010f970d"
 _MUSIC_SCOPE = "music:api-public"
-_REDIRECT = "https://oauth.yandex.ru/verification_code"
+# Registered for this application. WebEngine intercepts the navigation locally.
+_REDIRECT = "http://127.0.0.1:48239/zvukotok/callback"
 _STORAGE = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "zvukotok.sovadev" / "login.enc"
 _CONTEXT = b"zvukotok.sovadev/login/v1"
 _flow = None
@@ -135,13 +136,18 @@ def finish(callback, phrase=""):
         cancel()
         return _error("expired")
     client_id, state, verifier, _ = pending
-    if not callback.startswith(_REDIRECT + "?") or len(callback) > 4096 or "#" in callback:
+    if not callback.startswith(_REDIRECT + "?") or len(callback) > 4096:
         return _error("callback")
     try:
-        params = parse_qs(urlsplit(callback).query, keep_blank_values=True, max_num_fields=16)
+        parts = urlsplit(callback)
+        if parts.fragment:
+            return _error("callback")
+        params = parse_qs(parts.query, keep_blank_values=True, max_num_fields=16)
     except ValueError:
         return _error("callback")
     received = params.get("state", [])
+    if not received:
+        return _error("state_missing")
     if len(received) != 1 or not hmac.compare_digest(received[0].encode(), state.encode()):
         return _error("callback")
     # A redirect from a closed window cannot consume a newer sign-in attempt.
@@ -149,15 +155,16 @@ def finish(callback, phrase=""):
     if "error" in params:
         return _error("denied")
     codes = params.get("code", [])
-    if len(codes) != 1 or not re.fullmatch(r"[0-9]{6,12}", codes[0]):
-        return _error("callback")
+    # An authorization code is opaque. Never interpret it as a numeric PIN.
+    if len(codes) != 1 or not re.fullmatch(r"[!-~]{1,2048}", codes[0]):
+        return _error("invalid_code")
     try:
         response = requests.post("https://oauth.yandex.ru/token", timeout=(4, 8),
                                  allow_redirects=False, data={
                                      "grant_type": "authorization_code", "client_id": client_id,
                                      "code": codes[0], "code_verifier": verifier})
         if response.status_code != 200:
-            return _error("denied")
+            return _error("exchange")
         reply = response.json()
         scope = reply.get("scope")
         if scope is not None and (not isinstance(scope, str) or _MUSIC_SCOPE not in scope.split()):
