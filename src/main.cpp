@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "icons.h"
 #include "localsongs.h"
 
 #include <QDir>
@@ -43,6 +44,7 @@ int main(int argc, char **argv)
     Catalog catalog;
     LocalSongs deviceMusic;
     QQmlApplicationEngine engine;
+    engine.addImageProvider("glyph", new IconProvider);
     engine.setNetworkAccessManagerFactory(&artwork);
     engine.rootContext()->setContextProperty("catalog", &catalog);
     engine.rootContext()->setContextProperty("modulesDirectory", base.absoluteFilePath("python"));
