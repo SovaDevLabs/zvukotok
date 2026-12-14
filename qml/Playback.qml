@@ -1,0 +1,196 @@
+import QtQuick 2.15
+import QtMultimedia 5.15
+
+Item {
+    id: deck
+    visible: false
+    property var tracks: []
+    property int index: -1
+    property string origin: ""
+    readonly property var current: tracks[index] || null
+    readonly property bool playing: audio.playbackState === Audio.PlayingState
+    readonly property int position: audio.position
+    readonly property int duration: audio.duration
+    readonly property real progress: duration > 0 ? Math.min(1, position / duration) : 0
+    property bool waitingForBuffer: false
+    property bool preview: false
+    property bool resolving: false
+    property bool shuffle: false
+    property int repeat: 0
+    property int generation: 0
+    property int sleepMinutes: 0
+    property string error: ""
+    signal started(var track)
+    signal problem(string description)
+
+    function setQueue(items, at, title, autoplay) {
+        if (!items.length || !items[at]) return
+        reset()
+        tracks = items.slice()
+        index = at
+        origin = title
+        if (autoplay) start()
+    }
+    function append(track, next) {
+        var copy = tracks.slice()
+        copy.splice(next ? index + 1 : copy.length, 0, track)
+        tracks = copy
+        if (index < 0) index = 0
+    }
+    function reset() {
+        ++generation
+        waitingForBuffer = false
+        resolving = false
+        audio.stop()
+        audio.source = ""
+        preview = false
+        error = ""
+    }
+    function fail(message) {
+        waitingForBuffer = false
+        resolving = false
+        error = message
+        problem(message)
+    }
+    function start() {
+        if (!current) return
+        if (audio.source.toString() && !error) {
+            audio.play()
+            return
+        }
+        error = ""
+        resolving = true
+        if (current.localUrl) {
+            load({source: current.localUrl, preview: false})
+            return
+        }
+        if (backend.item && backend.item.ready) resolve()
+        else backend.active = true
+    }
+    function resolve() {
+        if (!resolving || !current) return
+        var token = ++generation
+        backend.item.lookup(current.id, function(info) {
+            if (token === generation) load(info)
+        })
+    }
+    function load(info) {
+        if (!info || !info.source) {
+            fail("Аудио недоступно. Откройте трек в Яндекс Музыке.")
+            return
+        }
+        preview = info.preview
+        waitingForBuffer = true
+        audio.source = info.source
+    }
+    function playBuffered() {
+        if (!waitingForBuffer) return
+        waitingForBuffer = false
+        resolving = false
+        audio.play()
+    }
+    function pause() {
+        waitingForBuffer = false
+        if (resolving) {
+            ++generation
+            resolving = false
+        }
+        if (audio.source.toString()) audio.pause()
+    }
+    function toggle() {
+        if (playing || resolving) pause()
+        else start()
+    }
+    function seek(fraction) {
+        if (duration > 0 && audio.seekable)
+            audio.seek(Math.round(Math.min(1, Math.max(0, fraction)) * duration))
+    }
+    function select(at) {
+        if (!tracks[at]) return
+        reset()
+        index = at
+        start()
+    }
+    function step(delta, automatic) {
+        if (!current) return
+        if (automatic && sleepMinutes === -1) {
+            sleepMinutes = 0
+            reset()
+            return
+        }
+        if (automatic && repeat === 2) { select(index); return }
+        var n = tracks.length
+        if (shuffle && n > 1 && delta > 0)
+            delta = 1 + Math.floor(Math.random() * (n - 1))
+        if (automatic && !repeat && !shuffle && index + delta >= n) {
+            reset()
+            return
+        }
+        select((index + n + delta) % n)
+    }
+    function sleep(minutes) {
+        timer.stop()
+        sleepMinutes = minutes
+        if (minutes > 0) timer.restart()
+    }
+    Timer {
+        id: timer
+        interval: Math.max(1, deck.sleepMinutes) * 60000
+        onTriggered: { deck.pause(); deck.sleepMinutes = 0 }
+    }
+    Loader {
+        id: backend
+        active: false
+        asynchronous: true
+        source: "Resolver.qml"
+        onStatusChanged: if (status === Loader.Error) {
+            active = false
+            if (deck.resolving) deck.fail("Не удалось загрузить аудиомодуль.")
+        }
+        onLoaded: if (item.ready) deck.resolve()
+    }
+    Connections {
+        target: backend.item
+        function onReadyChanged() { if (backend.item.ready) deck.resolve() }
+        function onFailed() {
+            backend.active = false
+            if (deck.resolving) deck.fail("Не удалось получить аудио.")
+        }
+    }
+    // Media Hub initially pauses a new URL while it fills the network buffer.
+    // Backends that do not report buffer progress still need a play request.
+    Timer {
+        running: deck.waitingForBuffer
+        interval: 2200
+        onTriggered: deck.playBuffered()
+    }
+    Audio {
+        id: audio
+        autoPlay: false
+        notifyInterval: 250
+        onBufferProgressChanged: if (bufferProgress >= 1) deck.playBuffered()
+        onPlaying: {
+            if (deck.current) deck.started(deck.current)
+            prepareNext.restart()
+        }
+        onStatusChanged: {
+            if (status === Audio.EndOfMedia && deck.current) advance.restart()
+        }
+        onError: if (error !== Audio.NoError && source.toString().length)
+                     deck.fail("Ошибка воспроизведения. Попробуйте ещё раз.")
+    }
+    Timer {
+        id: advance
+        interval: 1
+        onTriggered: if (audio.status === Audio.EndOfMedia) deck.step(1, true)
+    }
+    Timer {
+        id: prepareNext
+        interval: 3000
+        onTriggered: {
+            var next = deck.tracks[deck.index + 1]
+            if (!deck.playing || deck.shuffle || deck.repeat === 2 || !next || next.localUrl) return
+            if (backend.item && backend.item.ready) backend.item.lookup(next.id, function() {})
+        }
+    }
+}
