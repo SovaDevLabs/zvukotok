@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Zvukotok
+Name[ru]=Звукоток
+Comment=Music player for Ubuntu Touch
+Comment[ru]=Неофициальный клиент Яндекс Музыки
+Type=Application
+Icon=icon.png
+Exec=zvukotok
+Terminal=false
+X-Lomiri-Touch=true
+X-Lomiri-Supported-Orientations=portrait
