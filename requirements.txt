@@ -1,0 +1,4 @@
+# Pure Python wheels only. Ubuntu Touch provides python3-requests.
+yandex-music==3.2.3 --hash=sha256:37192752218fbab98575990ce2b108f86afa8ea3fa33bb29a60e7e7b4f8eb2f0
+typing-extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+PySocks==1.7.1 --hash=sha256:2725bd0a9925919b9b51739eea5f9e2bae91e83288108a9ad338b2e3a4435ee5

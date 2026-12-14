@@ -1,0 +1,8 @@
+/lancedb/
+/.local/
+/build*/
+/outputs/
+*.click
+*.user
+.DS_Store
+__pycache__/
