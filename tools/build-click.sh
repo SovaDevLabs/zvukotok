@@ -20,7 +20,13 @@ cp "$project"/packaging/icon.png "$project"/packaging/zvukotok.* "$stage/"
 sed "s/@ARCH@/$arch/" "$project/packaging/manifest.json" > "$stage/manifest.json"
 python3 -m pip install --disable-pip-version-check --no-deps --only-binary=:all: \
     --no-compile --require-hashes --target "$stage/python" -r "$project/requirements.txt"
-cp "$project/python/streams.py" "$stage/python/"
+for module in streams signin account; do
+    cp "$project/python/$module.py" "$stage/python/"
+done
+if [ -n "${ZVUKOTOK_CLIENT_ID:-}" ]; then
+    printf '%s' "$ZVUKOTOK_CLIENT_ID" | grep -Eq '^[A-Za-z0-9_-]{16,128}$' || exit 1
+    printf '%s' "$ZVUKOTOK_CLIENT_ID" > "$stage/python/oauth-client"
+fi
 cd "$project/outputs"
 click build "$stage"
 file=$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("{name}_{version}_{architecture}.click".format(**p))' "$stage/manifest.json")
