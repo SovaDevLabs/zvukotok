@@ -14,6 +14,9 @@ import requests
 
 import account
 
+# Public identifier of Звукоток registered with Yandex ID. The client uses PKCE.
+_PUBLIC_CLIENT_ID = "6119a0b3c5a546b9bab24edb010f970d"
+_MUSIC_SCOPE = "music:api-public"
 _REDIRECT = "https://oauth.yandex.ru/verification_code"
 _STORAGE = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "zvukotok.sovadev" / "login.enc"
 _CONTEXT = b"zvukotok.sovadev/login/v1"
@@ -24,11 +27,17 @@ def _error(name):
     return {"ok": False, "error": name}
 
 
-def settings():
-    # A distributor can supply a registered public client ID at build time.
+def start(restore=False, use_saved=True):
+    """Continue an existing grant, or show Yandex ID for explicit sign-in."""
+    cancel()
+    if use_saved and _STORAGE.is_file() and not restore:
+        return {"ok": True, "saved": True}
     config = Path(__file__).with_name("oauth-client")
-    identifier = config.read_text("ascii").strip() if config.is_file() else ""
-    return {"ok": True, "saved": _STORAGE.is_file(), "client": identifier}
+    try:
+        identifier = config.read_text("ascii").strip() if config.is_file() else _PUBLIC_CLIENT_ID
+    except (OSError, UnicodeError):
+        return _error("client")
+    return begin(identifier, choose_account=not restore)
 
 
 def _key(phrase, salt):
@@ -101,7 +110,7 @@ def logout():
     return {"ok": True}
 
 
-def begin(client_id):
+def begin(client_id, choose_account=True):
     """Start an authorization code grant for a registered public client."""
     global _flow
     cancel()
@@ -112,16 +121,18 @@ def begin(client_id):
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     _flow = (client_id, state, verifier, time.monotonic() + 600)
     params = {"client_id": client_id, "redirect_uri": _REDIRECT, "state": state,
-              "response_type": "code", "code_challenge_method": "S256", "force_confirm": "yes",
+              "response_type": "code", "code_challenge_method": "S256", "scope": _MUSIC_SCOPE,
               "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")}
+    if choose_account:
+        params["force_confirm"] = "yes"
     return {"ok": True, "url": "https://oauth.yandex.ru/authorize?" + urlencode(params)}
 
 
 def finish(callback, phrase=""):
     """Redeem a single, matching, first-party callback. Reject redirects on the token POST."""
     pending = _flow
-    cancel()
     if not pending or pending[3] < time.monotonic():
+        cancel()
         return _error("expired")
     client_id, state, verifier, _ = pending
     if not callback.startswith(_REDIRECT + "?") or len(callback) > 4096 or "#" in callback:
@@ -133,6 +144,8 @@ def finish(callback, phrase=""):
     received = params.get("state", [])
     if len(received) != 1 or not hmac.compare_digest(received[0].encode(), state.encode()):
         return _error("callback")
+    # A redirect from a closed window cannot consume a newer sign-in attempt.
+    cancel()
     if "error" in params:
         return _error("denied")
     codes = params.get("code", [])
@@ -145,7 +158,11 @@ def finish(callback, phrase=""):
                                      "code": codes[0], "code_verifier": verifier})
         if response.status_code != 200:
             return _error("denied")
-        token = response.json().get("access_token")
+        reply = response.json()
+        scope = reply.get("scope")
+        if scope is not None and (not isinstance(scope, str) or _MUSIC_SCOPE not in scope.split()):
+            return _error("scope")
+        token = reply.get("access_token")
     except (requests.RequestException, ValueError, AttributeError):
         return _error("network")
     if not isinstance(token, str):

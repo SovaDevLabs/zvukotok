@@ -21,6 +21,34 @@ class SignInTest(unittest.TestCase):
         self.example = "example." + "a" * 36
         self.client = "0123456789abcdef" * 2
 
+    def test_registered_app_requests_music_only(self):
+        first = parse_qs(urlsplit(signin.start()["url"]).query)
+        self.assertRegex(first["client_id"][0], "^[a-f0-9]{32}$")
+        self.assertEqual(first["scope"], ["music:api-public"])
+        self.assertEqual(first["force_confirm"], ["yes"])
+        self.assertEqual(first["code_challenge_method"], ["S256"])
+        self.assertEqual(first["redirect_uri"], ["https://oauth.yandex.ru/verification_code"])
+        self.assertNotIn("client_secret", first)
+        again = parse_qs(urlsplit(signin.start(True)["url"]).query)
+        self.assertNotIn("force_confirm", again)
+        self.assertNotEqual(first["code_challenge"], again["code_challenge"])
+        self.assertNotEqual(first["state"], again["state"])
+
+    def test_existing_vault_can_still_be_unlocked_or_skipped(self):
+        self.storage.parent.mkdir()
+        self.storage.touch()
+        self.assertEqual(signin.start(), {"ok": True, "saved": True})
+        self.assertIn("url", signin.start(False, False))
+        self.assertTrue(self.storage.exists())
+
+    @patch.object(signin.account, "login")
+    @patch.object(signin.requests, "post")
+    def test_profile_only_grant_is_rejected(self, post, login):
+        post.return_value = Mock(status_code=200)
+        post.return_value.json.return_value = {"scope": "login:info", "access_token": self.example}
+        self.assertEqual(signin.finish(self.begin())["error"], "scope")
+        login.assert_not_called()
+
     def begin(self):
         url = urlsplit(signin.begin(self.client)["url"])
         self.assertEqual(url.netloc, "oauth.yandex.ru")
@@ -44,6 +72,15 @@ class SignInTest(unittest.TestCase):
         self.assertFalse(signin.finish(url)["ok"])
         self.assertFalse(self.storage.exists())
         self.assertEqual(post.call_count, 1)
+
+    @patch.object(signin.requests, "post")
+    def test_stale_callback_does_not_cancel_current_sign_in(self, post):
+        stale = self.begin()
+        current = self.begin().replace("code=1234567", "error=access_denied")
+        self.assertEqual(signin.finish(stale)["error"], "callback")
+        self.assertEqual(signin.finish(current)["error"], "denied")
+        self.assertEqual(signin.finish(current)["error"], "expired")
+        post.assert_not_called()
 
     @patch.object(signin.requests, "post")
     def test_reject_foreign_expired_and_cancelled(self, post):
