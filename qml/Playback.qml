@@ -9,8 +9,9 @@ Item {
     property string origin: ""
     readonly property var current: tracks[index] || null
     readonly property bool playing: audio.playbackState === Audio.PlayingState
-    readonly property int position: audio.position
-    readonly property int duration: audio.duration
+    property bool loaded: false
+    readonly property int position: loaded ? audio.position : 0
+    readonly property int duration: loaded ? audio.duration : 0
     readonly property real progress: duration > 0 ? Math.min(1, position / duration) : 0
     property bool waitingForBuffer: false
     property bool preview: false
@@ -41,8 +42,8 @@ Item {
         ++generation
         waitingForBuffer = false
         resolving = false
+        loaded = false
         audio.stop()
-        audio.source = ""
         preview = false
         error = ""
     }
@@ -54,7 +55,7 @@ Item {
     }
     function start() {
         if (!current) return
-        if (audio.source.toString() && !error) {
+        if (loaded && !error) {
             audio.play()
             return
         }
@@ -80,8 +81,15 @@ Item {
             return
         }
         preview = info.preview
-        waitingForBuffer = true
-        audio.source = info.source
+        loaded = true
+        if (audio.source.toString() === info.source) {
+            resolving = false
+            audio.seek(0)
+            audio.play()
+        } else {
+            waitingForBuffer = true
+            audio.source = info.source
+        }
     }
     function playBuffered() {
         if (!waitingForBuffer) return
@@ -95,7 +103,7 @@ Item {
             ++generation
             resolving = false
         }
-        if (audio.source.toString()) audio.pause()
+        if (loaded) audio.pause()
     }
     function toggle() {
         if (playing || resolving) pause()
@@ -174,9 +182,9 @@ Item {
             prepareNext.restart()
         }
         onStatusChanged: {
-            if (status === Audio.EndOfMedia && deck.current) advance.restart()
+            if (status === Audio.EndOfMedia && deck.loaded && deck.current) advance.restart()
         }
-        onError: if (error !== Audio.NoError && source.toString().length)
+        onError: if (error !== Audio.NoError && deck.loaded)
                      deck.fail("Ошибка воспроизведения. Попробуйте ещё раз.")
     }
     Timer {
