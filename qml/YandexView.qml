@@ -126,14 +126,34 @@ Item {
     WebEngineView {
         id: browser
         anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        zoomFactor: page.domain(url) === "music.yandex.ru" ? Math.min(1.6, Math.max(0.35, width / 820)) : page.unit
         backgroundColor: "#0c0c0e"
         visible: !page.failed
         profile: WebEngineProfile {
+            httpAcceptLanguage: "ru-RU,ru;q=0.9,en;q=0.6"
             storageName: "YandexMusic"
             offTheRecord: false
             persistentCookiesPolicy: WebEngineProfile.AllowPersistentCookies
             httpCacheMaximumSize: 32 * 1024 * 1024
         }
+        userScripts: [
+            WebEngineScript {
+                name: "Web Crypto UUID compatibility"
+                injectionPoint: WebEngineScript.DocumentCreation
+                worldId: WebEngineScript.MainWorld
+                runOnSubframes: false
+                sourceCode: "
+                    if (location.origin === 'https://music.yandex.ru' && !crypto.randomUUID) {
+                        crypto.randomUUID = function () {
+                            const bytes = crypto.getRandomValues(new Uint8Array(16));
+                            bytes[6] = (bytes[6] & 15) | 64;
+                            bytes[8] = (bytes[8] & 63) | 128;
+                            const s = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+                            return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-');
+                        };
+                    }"
+            }
+        ]
         settings.errorPageEnabled: false
         settings.unknownUrlSchemePolicy: WebEngineSettings.DisallowUnknownUrlSchemes
         onNavigationRequested: {
