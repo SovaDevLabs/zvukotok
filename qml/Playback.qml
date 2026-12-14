@@ -7,6 +7,39 @@ Item {
     property var tracks: []
     property int index: -1
     property string origin: ""
+    property string sourceKind: ""
+    property bool accountBlocked: false
+    property var tail: null
+    signal moreRequested(var cursor)
+    function extend(cursor, items, more) {
+        if (cursor !== tail) return
+        if (items.length) tracks = tracks.concat(items)
+        cursor.busy = false
+        ++cursor.page
+        if (!more || !items.length) tail = null
+    }
+    function checkTail() {
+        if (tail && !tail.busy && tracks.length - index <= 5) {
+            tail.busy = true
+            moreRequested(tail)
+        }
+    }
+    property bool reporting: false
+    property int heard: 0
+    property int previousPosition: 0
+    signal waveEvent(string eventType, string trackId, real seconds)
+    function waveEnd(finished) {
+        if (!reporting) return
+        reporting = false
+        if (current) waveEvent(finished ? "finish" : "skip", current.id, heard / 1000)
+    }
+    function accountPosition(ms) {
+        if (reporting) {
+            var elapsed = ms - previousPosition
+            if (elapsed > 0 && elapsed < 1800) heard += elapsed
+        }
+        previousPosition = ms
+    }
     readonly property var current: tracks[index] || null
     readonly property bool playing: audio.playbackState === Audio.PlayingState
     property bool loaded: false
@@ -24,12 +57,14 @@ Item {
     signal started(var track)
     signal problem(string description)
 
-    function setQueue(items, at, title, autoplay) {
+    function setQueue(items, at, title, autoplay, kind, cursor) {
         if (!items.length || !items[at]) return
         reset()
         tracks = items.slice()
         index = at
         origin = title
+        sourceKind = kind || ""
+        tail = cursor || null
         if (autoplay) start()
     }
     function append(track, next) {
@@ -39,6 +74,7 @@ Item {
         if (index < 0) index = 0
     }
     function reset() {
+        waveEnd(false)
         ++generation
         waitingForBuffer = false
         resolving = false
@@ -56,6 +92,7 @@ Item {
     }
     function start() {
         if (!current) return
+        if (accountBlocked && !current.localUrl) { problem("Завершается выход из аккаунта"); return }
         if (loaded && !error) {
             audio.play()
             return
@@ -78,7 +115,7 @@ Item {
     }
     function load(info) {
         if (!info || !info.source) {
-            fail("Аудио недоступно. Откройте трек в Яндекс Музыке.")
+            fail("Яндекс Музыка не предоставила аудио для этого трека.")
             return
         }
         preview = info.preview
@@ -122,6 +159,7 @@ Item {
     }
     function step(delta, automatic) {
         if (!current) return
+        if (automatic) waveEnd(true)
         if (automatic && sleepMinutes === -1) {
             sleepMinutes = 0
             reset()
@@ -179,9 +217,18 @@ Item {
         notifyInterval: 250
         onBufferProgressChanged: if (bufferProgress >= 1) deck.playBuffered()
         onDurationChanged: if (deck.loaded && duration > 0) deck.duration = duration
+        onPositionChanged: if (deck.reporting) deck.accountPosition(position)
         onPlaying: {
+            if (!deck.loaded) return
+            if (deck.sourceKind === "wave" && deck.current && !deck.reporting) {
+                deck.heard = 0
+                deck.previousPosition = Math.max(0, position)
+                deck.reporting = true
+                deck.waveEvent("start", deck.current.id, 0)
+            }
             if (duration > 0) deck.duration = duration
             if (deck.current) deck.started(deck.current)
+            deck.checkTail()
             prepareNext.restart()
         }
         onStatusChanged: {

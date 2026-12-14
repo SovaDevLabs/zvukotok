@@ -42,6 +42,9 @@ TestCase {
         deck.tracks = []
         deck.index = -1
         deck.origin = ""
+        deck.sourceKind = ""
+        deck.tail = null
+        deck.accountBlocked = false
         deck.shuffle = false
         deck.repeat = 0
         deck.sleep(0)
@@ -157,5 +160,45 @@ TestCase {
         compare(requests[2].id, "3")
         compare(deck.error, "")
         verify(deck.resolving)
+    }
+
+    SignalSpy { id: more; target: deck; signalName: "moreRequested" }
+    SignalSpy { id: feedback; target: deck; signalName: "waveEvent" }
+    function test_continuationBelongsToQueue() {
+        var cursor = {page:1}
+        deck.setQueue(songs, 0, "Плейлист", false, "collection", cursor)
+        more.clear()
+        deck.checkTail()
+        deck.checkTail()
+        compare(more.count, 1)
+        deck.extend(more.signalArguments[0][0], [{id:"4"}], true)
+        compare(deck.tracks.length, 4)
+        compare(cursor.page, 2)
+        deck.setQueue(songs, 0, "Чарт", false)
+        deck.extend(cursor, [{id:"5"}], false)
+        compare(deck.tracks.length, 3)
+    }
+    function test_noRequestDuringLogout() {
+        deck.accountBlocked = true
+        deck.setQueue(songs, 1, "Треки", true)
+        compare(requests.length, 0)
+        compare(problems.count, 1)
+    }
+    function test_waveSecondsIgnoreSeekAndReportOnce() {
+        deck.setQueue(songs, 0, "Моя волна", false, "wave")
+        feedback.clear()
+        deck.reporting = true
+        deck.previousPosition = 0
+        deck.heard = 0
+        deck.accountPosition(750)
+        deck.accountPosition(32000)
+        deck.accountPosition(32250)
+        deck.step(1, true)
+        compare(feedback.count, 1)
+        compare(Array.prototype.join.call(feedback.signalArguments[0], ","), "finish,1,1")
+        deck.reporting = true
+        deck.step(1, false)
+        compare(feedback.count, 2)
+        compare(feedback.signalArguments[1][0], "skip")
     }
 }
