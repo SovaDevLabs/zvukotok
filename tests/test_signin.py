@@ -63,7 +63,7 @@ class SignInTest(unittest.TestCase):
         login.return_value = {"ok": True, "name": "Имя"}
         url = self.begin()
         self.assertEqual(signin.finish(url), login.return_value)
-        login.assert_called_once_with(self.example)
+        login.assert_called_once_with(self.example, self.client)
         params = post.call_args.kwargs
         self.assertFalse(params["allow_redirects"])
         digest = hashlib.sha256(params["data"]["code_verifier"].encode()).digest()

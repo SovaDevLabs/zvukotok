@@ -55,6 +55,16 @@ TestCase {
         call("account.like").reply({ok:true})
         verify(!session.has(song))
     }
+    function test_restrictedCollectionKeepsIdentity() {
+        call("account.likes").reply({ok:false, error:"restricted"})
+        verify(session.signedIn)
+        compare(session.likes.failure, session.message("restricted"))
+        session.wave("", true)
+        call("account.wave").reply({ok:false, error:"restricted"})
+        compare(warnings.count, 1)
+        verify(session.signedIn && !session.waveBusy)
+        compare(calls.length, 0)
+    }
     function test_pages() {
         var ids = []
         for (var n = 0; n < 52; ++n) ids.push(String(n))

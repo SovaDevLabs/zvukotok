@@ -134,7 +134,8 @@ Item {
                 Txt {
                     x: 20; width: parent.width - 40; visible: sheet.mode === "profile"
                     color: "#99ffffff"; size: 14; wrapMode: Text.Wrap
-                    text: session.signedIn ? (session.plus ? "Яндекс Плюс активен" : "Яндекс Плюс не подтверждён") :
+                    text: session.statusUnknown ? "Вход выполнен. Яндекс Музыка не сообщила статус подписки." :
+                          session.signedIn ? (session.plus ? "Яндекс Плюс активен" : "Яндекс Плюс не подтверждён") :
                           "В гостевом режиме доступны фрагменты. Подключите аккаунт с подпиской для полных треков, коллекции и Моей волны."
                 }
                 Column {

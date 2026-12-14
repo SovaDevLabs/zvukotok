@@ -4,9 +4,12 @@ from functools import partial, wraps
 from math import isfinite
 import re
 from threading import RLock
+from time import monotonic
 
+import requests
 from yandex_music import Client
 from yandex_music.exceptions import BadRequestError, NetworkError, NotFoundError, UnauthorizedError
+from yandex_music.utils.request import Request
 
 import streams
 
@@ -15,12 +18,35 @@ _TIMEOUT = 7
 _id = re.compile(r'[0-9]{1,20}')
 _lock = RLock()
 _client = None
+_id_client = None
+_checked_at = None
 _liked = None
 _radio = None
 
 
 def _error(code):
     return {'ok': False, 'error': code}
+
+
+def _identity(token, client_id):
+    """Confirm the subject and audience directly with the OAuth issuer."""
+    try:
+        response = requests.get('https://login.yandex.ru/info', params={'format': 'json'},
+                                headers={'Authorization': 'OAuth ' + token},
+                                allow_redirects=False, timeout=(4, _TIMEOUT))
+        if response.status_code in (401, 403):
+            return _error('auth')
+        if response.status_code != 200:
+            return _error('network')
+        info = response.json()
+    except (requests.RequestException, ValueError):
+        return _error('network')
+    if not isinstance(info, dict) or info.get('client_id') != client_id:
+        return _error('auth')
+    uid = str(info.get('id'))
+    if not _id.fullmatch(uid) or not int(uid):
+        return _error('auth')
+    return {'ok': True, 'uid': uid}
 
 
 def _request(operation=None, *, guest=False):
@@ -30,6 +56,7 @@ def _request(operation=None, *, guest=False):
 
     @wraps(operation)
     def run(*args, **kwargs):
+        global _checked_at
         with _lock:
             if _client is None and not guest:
                 return _error('auth')
@@ -42,6 +69,16 @@ def _request(operation=None, *, guest=False):
                     return _error('auth')
                 if operation.__name__ == 'feedback':
                     return _error('unavailable')
+                if _id_client:
+                    if _checked_at is not None and monotonic() - _checked_at < 60:
+                        return _error('restricted')
+                    check = _identity(_client.token, _id_client)
+                    if not check['ok']:
+                        return check
+                    if check['uid'] != str(_client.account_uid):
+                        return _error('auth')
+                    _checked_at = monotonic()
+                    return _error('restricted')
                 try:
                     status = _client.account_status(timeout=_TIMEOUT)
                 except UnauthorizedError:
@@ -61,26 +98,44 @@ def _request(operation=None, *, guest=False):
 
 
 def logout():
-    global _client, _liked, _radio
+    global _client, _id_client, _checked_at, _liked, _radio
     with _lock:
         streams.use_client()
-        _client = _liked = _radio = None
+        _client = _id_client = _checked_at = _liked = _radio = None
     return {'ok': True}
 
 
 @_request(guest=True)
-def login(token):
-    global _client
+def login(token, client_id=None):
+    global _client, _id_client, _checked_at
     logout()
     if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable() or ' ' in token:
         return _error('auth')
-    candidate = Client(token).init(timeout=_TIMEOUT)
+    # Identify this client explicitly instead of using the SDK's Android defaults.
+    candidate = Client(token, request=Request(headers={'X-Yandex-Music-Client': 'Zvukotok/0.3'}))
+    try:
+        candidate.init(timeout=_TIMEOUT)
+    except UnauthorizedError:
+        if not client_id:
+            raise
     profile = candidate.me and candidate.me.account
     if not profile or not profile.uid or not _id.fullmatch(str(profile.uid)):
-        return _error('auth')
+        if not client_id:
+            return _error('auth')
+        # A Music status response can be anonymous even after successful OAuth.
+        # Only the issuer may supply the account id in this case.
+        identity = _identity(token, client_id)
+        if not identity['ok']:
+            return identity
+        candidate.account_uid = int(identity['uid'])
+        _client, _id_client = candidate, client_id
+        _checked_at = monotonic()
+        streams.use_client(candidate)
+        return dict(identity, name='Яндекс ID', plus=False, statusUnknown=True)
     if profile.service_available is False:
         return _error('unavailable')
     _client = candidate
+    _id_client = client_id
     streams.use_client(candidate)
     return {
         'ok': True, 'uid': str(profile.uid),

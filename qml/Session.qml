@@ -7,6 +7,7 @@ Item {
     property string uid
     property string name
     property bool plus: false
+    property bool statusUnknown: false
     property bool disconnecting: false
     property int epoch: 0
     property var pendingLikes: ({})
@@ -33,7 +34,8 @@ Item {
 
     function message(error) {
         return ({
-            auth: "Яндекс не подтвердил доступ к Музыке. Проверьте права и войдите снова.",
+            auth: "Яндекс не подтвердил аккаунт. Войдите ещё раз.",
+            restricted: "Яндекс Музыка не разрешила приложению эту операцию.",
             denied: "Вход отменён или Яндекс не выдал разрешение.",
             expired: "Время входа истекло. Начните заново.",
             callback: "Не удалось подтвердить ответ Яндекса. Повторите вход.",
@@ -68,6 +70,7 @@ Item {
         ++epoch
         name = result.name || "Мой профиль"
         plus = !!result.plus
+        statusUnknown = !!result.statusUnknown
         uid = String(result.uid)
         authenticated()
         likes.refresh()
@@ -81,6 +84,7 @@ Item {
         uid = ""
         name = ""
         plus = false
+        statusUnknown = false
         pendingLikes = {}
         history = []
         likes.clear()

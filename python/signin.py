@@ -62,14 +62,14 @@ def _save(token, phrase):
             Path(file.name).unlink(missing_ok=True)
 
 
-def connect(token, phrase=""):
+def connect(token, phrase="", client_id=None):
     """Accept an access token explicitly supplied for this app. Never echo it to QML."""
     token = token.strip()
     if not re.fullmatch(r"[a-zA-Z0-9._~+/-]{20,2048}={0,2}", token):
         return _error("token")
     if phrase and len(phrase) < 8:
         return _error("phrase")
-    result = account.login(token)
+    result = account.login(token, client_id) if client_id else account.login(token)
     if result.get("ok") and phrase:
         try:
             _save(token, phrase)
@@ -174,4 +174,4 @@ def finish(callback, phrase=""):
         return _error("network")
     if not isinstance(token, str):
         return _error("denied")
-    return connect(token, phrase)
+    return connect(token, phrase, client_id)

@@ -54,6 +54,48 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(self.get.call_count, 2)
         self.assertIs(streams._client, self.client)
 
+    @patch.object(account.requests, 'get')
+    def test_yandex_id_with_restricted_status(self, info):
+        self.client.me = None
+        self.client.token = 'fixture'
+        self.get.side_effect = UnauthorizedError('status denied')
+        info.return_value = Mock(status_code=200)
+        info.return_value.json.return_value = {'client_id': 'app', 'id': '52', 'login': 'private'}
+        result = account.login('fixture', 'app')
+        self.assertEqual(result, {'ok': True, 'uid': '52', 'name': 'Яндекс ID',
+                                  'plus': False, 'statusUnknown': True})
+        self.assertEqual(info.call_args.args, ('https://login.yandex.ru/info',))
+        self.assertFalse(info.call_args.kwargs['allow_redirects'])
+        self.assertEqual(info.call_args.kwargs['headers']['Authorization'], 'OAuth fixture')
+        self.assertEqual(info.call_args.kwargs['params'], {'format': 'json'})
+        self.assertEqual(account.likes()['error'], 'restricted')
+        self.assertTrue(self.get.call_args.args[0].endswith('/users/52/likes/tracks'))
+        self.assertEqual(info.call_count, 1)
+        self.get.side_effect = None
+        self.get.return_value = {'library': {'uid': 52, 'revision': 7, 'tracks': [short(7)]}}
+        self.post.return_value = [track('7')]
+        self.assertEqual(account.likes()['ids'], ['7'])
+        self.get.side_effect = UnauthorizedError('expired')
+        info.return_value.status_code = 401
+        with patch.object(account, 'monotonic', return_value=account._checked_at + 70):
+            self.assertEqual(account.likes()['error'], 'auth')
+        account.logout()
+        self.assertIsNone(account._checked_at)
+        self.assertIsNone(account._id_client)
+
+    @patch.object(account.requests, 'get')
+    def test_reject_unverified_or_other_client(self, info):
+        self.get.return_value['account']['uid'] = None
+        info.return_value = Mock(status_code=200)
+        for data in [{'id': '52', 'client_id': 'other'}, {'id': '0', 'client_id': 'app'},
+                     {'client_id': 'app'}, None]:
+            info.return_value.json.return_value = data
+            self.assertEqual(account.login('fixture', 'app')['error'], 'auth')
+            self.assertIsNone(account._client)
+        info.return_value.status_code = 302
+        self.assertEqual(account.login('fixture', 'app')['error'], 'network')
+        self.assertIsNone(account._client)
+
     def test_guest_and_expired_identity(self):
         self.get.side_effect = UnauthorizedError('private detail')
         self.assertEqual(account.likes(), {'ok': False, 'error': 'auth'})
