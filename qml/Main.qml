@@ -53,7 +53,9 @@ Window {
         }
     }
     function back() {
-        if (web.active) {
+        if (importer.active) {
+            if (importer.item) importer.item.cancel()
+        } else if (web.active) {
             if (web.item) web.item.goBack()
             else web.active = false
         } else if (actions.visible) actions.hide()
@@ -137,6 +139,19 @@ Window {
                 horizontalAlignment: Text.AlignHCenter
             }
             Timer { id: toastTimer; interval: 3100 }
+        }
+    }
+    Loader {
+        id: importer
+        anchors.fill: parent; active: false
+        source: "Importer.qml"
+        onStatusChanged: if (status === Loader.Error) {
+            active = false
+            app.notify("Не удалось открыть Content Hub.")
+        }
+        Connections {
+            target: importer.item
+            function onClosed() { importer.active = false }
         }
     }
     Loader {

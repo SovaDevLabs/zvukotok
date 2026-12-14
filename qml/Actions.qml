@@ -38,9 +38,9 @@ Item {
             ["heart", library.has(t) ? "Убрать из любимых" : "Мне нравится", function() { app.like(t) }],
             ["plus", "Добавить в плейлист", function() { sheet.show("add", t) }],
             ["next", "Играть следующим", function() { deck.append(t, true); app.notify("Трек будет следующим") }],
-            ["queue", "В конец очереди", function() { deck.append(t, false); app.notify("Добавлено в очередь") }],
-            ["radio", "Похожие треки", function() { app.detail(t, "similar") }]
+            ["queue", "В конец очереди", function() { deck.append(t, false); app.notify("Добавлено в очередь") }]
         ]
+        if (!t.localUrl) items.push(["radio", "Похожие треки", function() { app.detail(t, "similar") }])
         if (playlist) items.push(["close", "Убрать из плейлиста", function() { library.change(sheet.playlist, t, true) }])
         if (t.artistId) items.push(["artist", "К исполнителю", function() {
             app.detail({id:t.artistId, title:t.subtitle.split(", ")[0], type:"artist", cover:t.portrait, miniPlayer:t.miniPlayer})
@@ -48,7 +48,7 @@ Item {
         if (t.albumId) items.push(["album", "К альбому", function() {
             app.detail({id:t.albumId, title:t.albumTitle || t.title, subtitle:t.subtitle, type:"album", cover:t.cover, miniPlayer:t.miniPlayer})
         }])
-        items.push(["link", "Открыть в Яндекс Музыке", function() { app.full(t) }])
+        if (!t.localUrl) items.push(["link", "Открыть в Яндекс Музыке", function() { app.full(t) }])
         return items
     }
     function save() {

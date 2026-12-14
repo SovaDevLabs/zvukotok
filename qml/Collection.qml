@@ -23,6 +23,11 @@ Item {
                 record: ({title:"История", cover:library.history.length ? library.history[0].cover : "", subtitle:"Треков • " + library.history.length})
                 onChosen: app.local("history", record.title)
             }
+            Entry {
+                width: parent.width; artSize: 64; symbol: "note"
+                record: ({title:"Свои треки", subtitle:deviceMusic.items.length ? "Треков • " + deviceMusic.items.length : "Импорт из файлов"})
+                onChosen: app.local("device", record.title)
+            }
             Txt { x: 16; height: 56; strong: true; size: 23; text: "Плейлисты" }
             Entry {
                 width: parent.width; artSize: 64; symbol: "plus"; record: ({title: "Новый плейлист"})

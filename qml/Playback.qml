@@ -11,7 +11,7 @@ Item {
     readonly property bool playing: audio.playbackState === Audio.PlayingState
     property bool loaded: false
     readonly property int position: loaded ? audio.position : 0
-    readonly property int duration: loaded ? audio.duration : 0
+    property int duration: 0
     readonly property real progress: duration > 0 ? Math.min(1, position / duration) : 0
     property bool waitingForBuffer: false
     property bool preview: false
@@ -43,6 +43,7 @@ Item {
         waitingForBuffer = false
         resolving = false
         loaded = false
+        duration = 0
         audio.stop()
         preview = false
         error = ""
@@ -177,7 +178,9 @@ Item {
         autoPlay: false
         notifyInterval: 250
         onBufferProgressChanged: if (bufferProgress >= 1) deck.playBuffered()
+        onDurationChanged: if (deck.loaded && duration > 0) deck.duration = duration
         onPlaying: {
+            if (duration > 0) deck.duration = duration
             if (deck.current) deck.started(deck.current)
             prepareNext.restart()
         }

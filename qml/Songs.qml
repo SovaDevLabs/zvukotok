@@ -4,9 +4,10 @@ Item {
     id: page
     property var entry
     property string kind
-    readonly property bool remote: ["likes", "history", "local", "queue"].indexOf(kind) < 0
+    readonly property bool remote: ["likes", "history", "local", "queue", "device"].indexOf(kind) < 0
     readonly property bool playable: kind !== "artistAlbums" && kind !== "concerts"
     function items() {
+        if (kind === "device") return deviceMusic.items
         if (kind === "likes") return library.likes
         if (kind === "history") return library.history
         if (kind === "local") return library.songs(entry.id)
@@ -28,7 +29,7 @@ Item {
     }
     Bar {
         id: bar
-        title: ({artist: "Исполнитель", album: "Альбом", playlist: "Плейлист", local: "Плейлист", similar: "Похожие треки",
+        title: ({device: "На устройстве", artist: "Исполнитель", album: "Альбом", playlist: "Плейлист", local: "Плейлист", similar: "Похожие треки",
                     artistAlbums: "Альбомы", concerts: "Концерты", chart: "Чарт", likes: "На устройстве", history: "На устройстве", queue: "Очередь"})[page.kind] || ""
     }
     TrackList {
@@ -71,8 +72,14 @@ Item {
                 Pill { text: "Альбомы"; onClicked: app.detail(page.entry, "artistAlbums") }
                 Pill { text: "Концерты"; onClicked: app.detail(page.entry, "concerts") }
             }
+            Pill {
+                visible: page.kind === "device"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Добавить из файлов"
+                onClicked: importer.active = true
+            }
             Row {
-                visible: page.playable && !list.queue
+                visible: page.playable && !list.queue && (page.kind !== "device" || list.count > 0)
                 enabled: list.count > 0
                 opacity: enabled ? 1 : 0.4
                 anchors.horizontalCenter: parent.horizontalCenter; spacing: 10

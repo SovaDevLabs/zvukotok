@@ -131,9 +131,9 @@ Item {
     Pill {
         anchors.horizontalCenter: parent.horizontalCenter
         y: home.base + home.buttonSize + 10
-        text: deck.preview ? "Фрагмент  ·  Слушать целиком  ↗" : deck.current ? deck.origin + "  ·  Открыть в Яндекс Музыке  ↗" : "Войти с Яндекс ID"
+        text: home.song.localUrl ? "Музыка на устройстве" : deck.preview ? "Фрагмент  ·  Слушать целиком  ↗" : deck.current ? deck.origin + "  ·  Открыть в Яндекс Музыке  ↗" : "Войти с Яндекс ID"
         fontSize: 13; flat: true; width: parent.width - 24
-        onClicked: if (deck.current) app.full(deck.current); else app.account(app.loginUrl)
+        onClicked: if (home.song.localUrl) app.local("device", "Свои треки"); else if (deck.current) app.full(deck.current); else app.account(app.loginUrl)
     }
 
     Feed {

@@ -100,6 +100,7 @@ Rectangle {
     Pill {
         anchors.horizontalCenter: parent.horizontalCenter
         y: buttons.y + buttons.height + Math.max(3, (full.height - buttons.y - 68 - 110) * 0.35)
+        visible: !full.song.localUrl
         text: deck.preview ? "Фрагмент  ·  Слушать целиком  ↗" : "Открыть в Яндекс Музыке  ↗"
         fontSize: 14; onClicked: app.full(deck.current)
     }

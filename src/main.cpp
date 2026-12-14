@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "localsongs.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -40,10 +41,12 @@ int main(int argc, char **argv)
 
     ArtworkNetwork artwork;
     Catalog catalog;
+    LocalSongs deviceMusic;
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(&artwork);
     engine.rootContext()->setContextProperty("catalog", &catalog);
     engine.rootContext()->setContextProperty("modulesDirectory", base.absoluteFilePath("python"));
+    engine.rootContext()->setContextProperty("deviceMusic", &deviceMusic);
     engine.load(QUrl::fromLocalFile(base.absoluteFilePath("qml/Main.qml")));
     if (engine.rootObjects().isEmpty())
         return 1;
