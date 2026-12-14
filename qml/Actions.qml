@@ -19,6 +19,16 @@ Item {
     function hide() { Qt.inputMethod.hide(); mode = "" }
     function rows() {
         var t = song || {}
+        if (mode === "mix") return [
+            ["heart", "По моим лайкам", function() { app.startMix(true, true) }],
+            ["history", "По истории", function() { app.startMix(false, true) }],
+            ["list", "Чарт", function() {
+                radio.clear()
+                if (chart.items.length) deck.setQueue(chart.items, 0, "Чарт", true)
+                else chart.retry()
+            }],
+            ["wave", "Моя волна в Яндекс Музыке", function() { app.account(app.musicUrl) }]
+        ]
         if (mode === "profile") return [
             ["user", "Войти с Яндекс ID", function() { app.account(app.loginUrl) }],
             ["wave", "Моя волна в Яндекс Музыке", function() { app.account(app.musicUrl) }],
@@ -74,7 +84,7 @@ Item {
                 id: body; width: parent.width
                 Txt {
                     x: 20; width: parent.width - 40; height: 56; strong: true; size: 21
-                    text: ({profile:"Яндекс Музыка", sleep:"Таймер сна", add:"Добавить в плейлист", new:"Новый плейлист"})[sheet.mode] || (sheet.song ? sheet.song.title : "")
+                    text: ({mix:"Что включить", profile:"Яндекс Музыка", sleep:"Таймер сна", add:"Добавить в плейлист", new:"Новый плейлист"})[sheet.mode] || (sheet.song ? sheet.song.title : "")
                 }
                 Repeater {
                     model: sheet.rows()

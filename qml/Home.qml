@@ -21,7 +21,7 @@ Item {
         Txt { anchors.centerIn: parent; text: "Моя волна"; size: 19; strong: true; color: app.yellow }
         MouseArea {
             anchors.centerIn: parent; width: 160; height: parent.height
-            onClicked: app.account(app.musicUrl)
+            onClicked: actions.show("mix")
         }
         Tool { x: parent.width - 54; y: 4; icon: "search"; label: "Поиск"; onClicked: app.search() }
     }

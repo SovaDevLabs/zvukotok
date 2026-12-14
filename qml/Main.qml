@@ -25,8 +25,21 @@ Window {
         return Math.floor(seconds / 60) + ":" + ("0" + seconds % 60).slice(-2)
     }
     function profile() { actions.show("profile") }
+    function startMix(liked, autoplay) {
+        var list = liked ? library.likes : library.history
+        var seed = mix.seed(list, radio.key) || mix.seed(list, "")
+        if (!seed) {
+            if (autoplay) notify(liked ? "Сначала отметьте трек из каталога" : "Сначала послушайте трек из каталога")
+            return
+        }
+        radio.title = liked ? "По моим лайкам" : "По истории"
+        radio.autoplay = autoplay
+        radio.continuation = false
+        radio.open("similar", seed.id)
+    }
     function account(url) {
         actions.hide()
+        if (radio.busy && !radio.continuation) radio.clear()
         deck.pause()
         Qt.inputMethod.hide()
         web.targetPage = url
@@ -75,14 +88,50 @@ Window {
 
     Playback {
         id: deck
-        onStarted: library.remember(track)
+        onStarted: {
+            library.remember(track)
+            if (radio.busy && !radio.continuation) radio.clear()
+            if (origin && origin === radio.title && tracks.length - index <= 4 && !radio.busy) {
+                radio.continuation = true
+                radio.open("similar", track.id)
+            }
+        }
         onProblem: app.notify(description)
     }
     Library { id: library }
+    Mix { id: mix }
+    Feed {
+        id: radio
+        property string title
+        property bool continuation: false
+        property bool autoplay: false
+        onFailureChanged: if (failure && autoplay && !continuation) app.notify(failure)
+        onReceived: {
+            if (continuation && deck.origin !== title) return
+            if (!continuation && !autoplay && (deck.resolving || deck.playing || deck.origin !== "Чарт")) return
+            var previous = continuation ? deck.tracks : library.history.slice(0, 10)
+            var batch = mix.fresh(items, previous, key)
+            if (!batch.length) {
+                if (autoplay && !continuation) app.notify("Не нашлось новых похожих треков")
+                return
+            }
+            if (continuation) {
+                var skip = Math.min(deck.index, Math.max(0, previous.length + batch.length - 80))
+                deck.tracks = previous.slice(skip).concat(batch)
+                deck.index -= skip
+            } else {
+                deck.setQueue(batch, 0, title, autoplay)
+            }
+        }
+    }
     Feed {
         id: chart
         Component.onCompleted: open("chart")
-        onReceived: if (items.length && !deck.current) deck.setQueue(items, 0, "Чарт", false)
+        onReceived: {
+            if (!items.length || deck.current) return
+            deck.setQueue(items, 0, "Чарт", false)
+            if (library.likes.length && !radio.busy) app.startMix(true, false)
+        }
     }
     Component { id: homePage; Home {} }
     Component { id: discoverPage; Discover {} }
