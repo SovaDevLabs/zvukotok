@@ -1,0 +1,15 @@
+{
+  "name": "zvukotok.sovadev",
+  "description": "Неофициальный клиент Яндекс Музыки с нативным поиском и плеером",
+  "architecture": "@ARCH@",
+  "title": "Звукоток",
+  "hooks": {
+    "zvukotok": {
+      "apparmor": "zvukotok.apparmor",
+      "desktop": "zvukotok.desktop"
+    }
+  },
+  "version": "0.1.0-alpha.1",
+  "maintainer": "SovaDev <76030464+SovaDevLabs@users.noreply.github.com>",
+  "framework": "ubuntu-touch-24.04-1.x"
+}
