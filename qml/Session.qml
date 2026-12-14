@@ -11,6 +11,8 @@ Item {
     property int epoch: 0
     property var pendingLikes: ({})
     property bool waveBusy: false
+    property bool waveContinuation: false
+    property bool waveAutoplay: false
     property int waveSerial: 0
     readonly property bool signedIn: uid !== ""
     property alias likes: favourites
@@ -130,13 +132,23 @@ Item {
         })
     }
     function wave(lastId, autoplay) {
-        if (!signedIn || waveBusy) return
+        if (!signedIn) return
+        if (waveBusy) {
+            if (lastId) return
+            if (!waveContinuation) {
+                waveAutoplay = waveAutoplay || autoplay
+                return
+            }
+            stopWave()
+        }
+        waveContinuation = !!lastId
+        waveAutoplay = autoplay
         waveBusy = true
         var serial = ++waveSerial
         request("wave", [lastId || ""], function(result) {
             if (serial !== waveSerial) return
             waveBusy = false
-            if (result.ok && result.items.length) waveReady(result.items.slice(), !!lastId, autoplay)
+            if (result.ok && result.items.length) waveReady(result.items.slice(), !!lastId, waveAutoplay)
             else warning(result.ok ? "Волна пока не подобрала треки" : message(result.error))
         })
     }

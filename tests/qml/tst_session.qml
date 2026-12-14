@@ -69,6 +69,15 @@ TestCase {
         verify(!session.likes.more)
         compare(calls.length, 0)
     }
+    function test_playWhileWaveLoads() {
+        call("account.likes").reply({ok:true, ids:[], items:[]})
+        session.wave("", false)
+        session.wave("", true)
+        compare(calls.length, 1)
+        call("account.wave").reply({ok:true, items:[{id:"5"}]})
+        compare(wave.count, 1)
+        compare(wave.signalArguments[0][2], true)
+    }
     function test_cancelledWave() {
         call("account.likes").reply({ok:true, ids:[], items:[]})
         session.wave("", true)
