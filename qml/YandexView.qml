@@ -7,6 +7,7 @@ Item {
     readonly property bool loading: browser.loading
     property bool failed: false
     signal dismissed()
+    signal authorized(string address)
 
     function domain(address) {
         var host = /^https:\/\/((?:[a-z0-9-]+\.)*(?:yandex\.(?:ru|com|by|kz|uz)|ya\.ru))(?::443)?(?:[/?#]|$)/i.exec(String(address))
@@ -14,7 +15,7 @@ Item {
     }
 
     function openPage(target) {
-        if (!domain(target)) {
+        if (domain(target) !== "oauth.yandex.ru" || !target.startsWith("https://oauth.yandex.ru/authorize?")) {
             failed = true
             return
         }
@@ -126,7 +127,7 @@ Item {
     WebEngineView {
         id: browser
         anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
-        zoomFactor: page.domain(url) === "music.yandex.ru" ? Math.min(1.6, Math.max(0.35, width / 820)) : page.unit
+        zoomFactor: page.unit
         backgroundColor: "#0c0c0e"
         visible: !page.failed
         profile: WebEngineProfile {
@@ -136,33 +137,21 @@ Item {
             persistentCookiesPolicy: WebEngineProfile.AllowPersistentCookies
             httpCacheMaximumSize: 32 * 1024 * 1024
         }
-        userScripts: [
-            WebEngineScript {
-                name: "Web Crypto UUID compatibility"
-                injectionPoint: WebEngineScript.DocumentCreation
-                worldId: WebEngineScript.MainWorld
-                runOnSubframes: false
-                sourceCode: "
-                    if (location.origin === 'https://music.yandex.ru' && !crypto.randomUUID) {
-                        crypto.randomUUID = function () {
-                            const bytes = crypto.getRandomValues(new Uint8Array(16));
-                            bytes[6] = (bytes[6] & 15) | 64;
-                            bytes[8] = (bytes[8] & 63) | 128;
-                            const s = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-                            return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-');
-                        };
-                    }"
-            }
-        ]
         settings.errorPageEnabled: false
         settings.unknownUrlSchemePolicy: WebEngineSettings.DisallowUnknownUrlSchemes
         onNavigationRequested: {
-            if (request.isMainFrame && !page.domain(request.url))
+            if (!request.isMainFrame) return
+            var address = request.url.toString()
+            if (address.startsWith("https://oauth.yandex.ru/verification_code?")) {
                 request.action = WebEngineView.IgnoreRequest
+                Qt.callLater(page.authorized, address)
+            } else if (!page.domain(address) || page.domain(address).startsWith("music.")) {
+                request.action = WebEngineView.IgnoreRequest
+            }
         }
         onNewViewRequested: {
             if (request.userInitiated && page.domain(request.requestedUrl))
-                page.openPage(request.requestedUrl)
+                browser.url = request.requestedUrl
         }
         onLoadingChanged: {
             if (loadRequest.status === WebEngineView.LoadStartedStatus)

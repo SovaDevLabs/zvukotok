@@ -36,7 +36,7 @@ Item {
                     model: ["Мне нравится", "История"]
                     MouseArea {
                         width: discover.width / 2; height: 62
-                        property var songs: index === 0 ? library.likes : library.history
+                        property var songs: index === 0 ? app.favourites : app.history
                         Art {
                             x: 16; width: 54; height: 54; anchors.verticalCenter: parent.verticalCenter
                             url: songs.length ? songs[0].cover : ""; symbol: index === 0 ? "liked" : "history"
@@ -44,9 +44,9 @@ Item {
                         Column {
                             x: 80; width: parent.width - x - 4; anchors.verticalCenter: parent.verticalCenter
                             Txt { text: modelData; wrapMode: Text.WordWrap; width: parent.width; size: 16 }
-                            Txt { text: songs.length; color: "#80ffffff"; size: 14 }
+                            Txt { text: index === 0 && session.signedIn ? session.likes.ids.length : songs.length; color: "#80ffffff"; size: 14 }
                         }
-                        onClicked: app.local(index === 0 ? "likes" : "history", modelData)
+                        onClicked: app.local(index === 0 ? (session.signedIn ? "cloudLikes" : "likes") : "history", modelData)
                     }
                 }
             }

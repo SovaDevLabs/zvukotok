@@ -4,15 +4,30 @@ Item {
     id: page
     property var entry
     property string kind
-    readonly property bool remote: ["likes", "history", "local", "queue", "device"].indexOf(kind) < 0
+    readonly property bool cloud: kind === "cloudPlaylist" || kind === "cloudLikes"
+    readonly property bool remote: !cloud && ["likes", "history", "deviceHistory", "local", "queue", "device"].indexOf(kind) < 0
     readonly property bool playable: kind !== "artistAlbums" && kind !== "concerts"
     function items() {
         if (kind === "device") return deviceMusic.items
         if (kind === "likes") return library.likes
-        if (kind === "history") return library.history
+        if (kind === "history") return app.history
+        if (kind === "deviceHistory") return library.history
+        if (kind === "cloudLikes") return session.likes.items
+        if (kind === "cloudPlaylist") return privateSongs.items
         if (kind === "local") return library.songs(entry.id)
         if (kind === "queue") return deck.tracks
         return results.items
+    }
+    AccountFeed {
+        id: privateSongs
+        owner: session
+        method: "playlist"
+        key: page.entry.id || ""
+        Component.onCompleted: if (page.kind === "cloudPlaylist") ensure()
+    }
+    Connections {
+        target: session
+        function onChangedPlaylist(id) { if (page.kind === "cloudPlaylist" && id === page.entry.id) privateSongs.refresh() }
     }
     Feed {
         id: results
@@ -29,16 +44,17 @@ Item {
     }
     Bar {
         id: bar
-        title: ({device: "На устройстве", artist: "Исполнитель", album: "Альбом", playlist: "Плейлист", local: "Плейлист", similar: "Похожие треки",
-                    artistAlbums: "Альбомы", concerts: "Концерты", chart: "Чарт", likes: "На устройстве", history: "На устройстве", queue: "Очередь"})[page.kind] || ""
+        title: ({deviceHistory:"На устройстве", cloudLikes:"Коллекция", cloudPlaylist:"Плейлист", device: "На устройстве", artist: "Исполнитель", album: "Альбом", playlist: "Плейлист", local: "Плейлист", similar: "Похожие треки",
+                    artistAlbums: "Альбомы", concerts: "Концерты", chart: "Чарт", likes: "На устройстве", history: session.signedIn ? "В этом сеансе" : "На устройстве", queue: "Очередь"})[page.kind] || ""
     }
     TrackList {
         id: list; width: parent.width; y: bar.height; height: parent.height - y
         origin: page.entry.title
-        feed: page.remote ? results : null
+        feed: page.kind === "cloudLikes" ? session.likes : page.kind === "cloudPlaylist" ? privateSongs : page.remote ? results : null
         model: page.items()
-        playlistId: page.kind === "local" ? page.entry.id : ""
+        playlistId: (page.kind === "local" || (page.kind === "cloudPlaylist" && page.entry.owned)) ? page.entry.id : ""
         queue: page.kind === "queue"
+        accountList: page.cloud
         numbered: page.kind === "chart"
         emptyText: page.kind === "concerts" ? "Пока нет объявленных концертов" : "Пока пусто"
         Component.onCompleted: if (queue && deck.index > 2) positionViewAtIndex(deck.index, ListView.Center)

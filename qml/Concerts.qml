@@ -4,7 +4,7 @@ Item {
     id: page
     property var artists: {
         var seen = {}, list = []
-        library.likes.concat(library.history, chart.items).forEach(function(t) {
+        app.favourites.concat(app.history, chart.items).forEach(function(t) {
             if (!t.artistId || seen[t.artistId]) return
             seen[t.artistId] = true
             list.push({id:t.artistId, title:t.subtitle.split(", ")[0]})
@@ -46,7 +46,7 @@ Item {
                 Txt { text: modelData.subtitle; size: 14; width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; color: "#afffffff" }
                 Txt { text: modelData.price || "Подробнее"; size: 14; color: app.yellow }
             }
-            onClicked: app.account(modelData.url)
+            onClicked: app.concert(modelData)
         }
         footer: Status {
             width: page.width; y: 32

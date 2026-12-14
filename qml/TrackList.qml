@@ -7,6 +7,7 @@ ListView {
     property string playlistId
     property bool numbered: false
     property bool queue: false
+    property bool accountList: false
     property string emptyText: "Здесь пока нет треков"
     signal activated()
     clip: true
@@ -16,7 +17,10 @@ ListView {
     onContentYChanged: if (feed && contentY + height > contentHeight - 200) feed.nextPage()
     function play(at) {
         if (queue) deck.select(at)
-        else deck.setQueue(model, at, origin, true)
+        else if (accountList && feed && feed.more) {
+            var tail = {method:feed.method, page:feed.page, key:feed.key, ids:feed.ids.slice()}
+            deck.setQueue(model, at, origin, true, "collection", tail)
+        } else deck.setQueue(model, at, origin, true)
         activated()
     }
     delegate: Entry {
@@ -28,7 +32,7 @@ ListView {
         artSize: hasMenu ? 48 : 58
         onChosen: {
             if (hasMenu) view.play(index)
-            else if (record.type === "concert") app.account(record.url)
+            else if (record.type === "concert") app.concert(record)
             else app.detail(record)
         }
         onOptions: app.options(record, view.playlistId)

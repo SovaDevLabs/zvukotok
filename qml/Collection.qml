@@ -2,46 +2,135 @@ import QtQuick 2.15
 
 Item {
     id: collection
+    property int section: 0
+    readonly property bool local: !session.signedIn || section === 3
+    readonly property var feed: local ? null : [session.playlists, session.albums, session.artists][section]
+    function load() {
+        if (feed) feed.ensure()
+        view.positionViewAtBeginning()
+    }
+    onFeedChanged: if (view) load()
+    Component.onCompleted: load()
     Bar { id: bar; title: "Коллекция"; back: false }
     ListView {
-        width: parent.width; y: bar.height; height: parent.height - y; clip: true
-        model: library.lists
+        id: chips
+        visible: session.signedIn
+        y: bar.height; width: parent.width; height: visible ? 50 : 0
+        leftMargin: 16; rightMargin: 16; spacing: 7; clip: true
+        orientation: ListView.Horizontal
+        model: ["Плейлисты", "Альбомы", "Артисты", "На устройстве"]
+        delegate: Pill {
+            y: 4; height: 36; text: modelData; primary: index === collection.section
+            onClicked: {
+                collection.section = index
+                chips.positionViewAtIndex(index, ListView.Contain)
+            }
+        }
+    }
+    ListView {
+        id: view
+        width: parent.width; y: chips.y + chips.height; height: parent.height - y; clip: true
+        model: collection.local ? library.lists : collection.feed.items
+        reuseItems: true; cacheBuffer: 150
         header: Column {
             width: collection.width
-            Entry {
-                width: parent.width; record: ({title:"Яндекс Музыка", subtitle:"Вход и коллекция аккаунта"})
-                symbol: "user"; onChosen: app.profile()
+            spacing: 4
+            Rectangle {
+                width: parent.width - 32; x: 16; height: 72; radius: 18
+                color: profile.pressed ? "#303033" : "#1d1d20"
+                visible: !session.signedIn
+                Glyph { name: "user"; x: 16; anchors.verticalCenter: parent.verticalCenter; color: app.yellow }
+                Column {
+                    x: 54; width: parent.width - 93; anchors.verticalCenter: parent.verticalCenter; spacing: 2
+                    Txt { width: parent.width; strong: true; text: "Подключить аккаунт" }
+                    Txt { width: parent.width; color: "#acacb0"; size: 13; text: "Моя волна и коллекция Яндекса" }
+                }
+                Glyph { name: "chevron"; x: parent.width - 34; anchors.verticalCenter: parent.verticalCenter; color: "#a6a6a6" }
+                MouseArea { id: profile; anchors.fill: parent; onClicked: login.open() }
             }
-            Txt { x: 16; height: 56; strong: true; size: 23; text: "На устройстве" }
-            Entry {
-                width: parent.width; artSize: 64; symbol: "liked"
-                record: ({title:"Мне нравится", cover:library.likes.length ? library.likes[0].cover : "", subtitle:"Треков • " + library.likes.length})
-                onChosen: app.local("likes", record.title)
+            Row {
+                visible: collection.local || collection.section === 0
+                x: 16; width: parent.width - 32; spacing: 10
+                Repeater {
+                    model: ["Мне нравится", "История"]
+                    Rectangle {
+                        width: (collection.width - 42) / 2; height: 120; radius: 16; clip: true
+                        property bool cloud: !collection.local && index === 0
+                        property var songs: index === 1 ? (collection.local ? library.history : app.history) : cloud ? app.favourites : library.likes
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: index ? "#234c6d" : "#8a294c" }
+                            GradientStop { position: 1; color: index ? "#14212a" : "#33192a" }
+                        }
+                        Glyph {
+                            name: index ? "history" : "liked"; width: 31; height: width
+                            x: 14; y: 15; color: index ? "#bcdfff" : "#ff8099"
+                        }
+                        Column {
+                            x: 14; y: 62; width: parent.width - 20; spacing: 3
+                            Txt { width: parent.width; text: modelData; strong: true; size: 17 }
+                            Txt {
+                                color: "#beffffff"; size: 13
+                                text: cloud && session.likes.busy ? "Загрузка…" : cloud && session.likes.failure ? "Повторить" :
+                                      "Треков · " + (cloud ? session.likes.ids.length : songs.length)
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                if (parent.cloud && session.likes.failure) session.likes.retry()
+                                app.local(index ? (collection.local ? "deviceHistory" : "history") : parent.cloud ? "cloudLikes" : "likes", modelData)
+                            }
+                        }
+                    }
+                }
             }
             Entry {
-                width: parent.width; artSize: 64; symbol: "history"
-                record: ({title:"История", cover:library.history.length ? library.history[0].cover : "", subtitle:"Треков • " + library.history.length})
-                onChosen: app.local("history", record.title)
-            }
-            Entry {
-                width: parent.width; artSize: 64; symbol: "note"
-                record: ({title:"Свои треки", subtitle:deviceMusic.items.length ? "Треков • " + deviceMusic.items.length : "Импорт из файлов"})
+                visible: collection.local
+                width: parent.width; artSize: 52; symbol: "note"
+                record: ({title:"Свои треки", subtitle:deviceMusic.items.length ? "Треков · " + deviceMusic.items.length : "Импорт из файлов"})
                 onChosen: app.local("device", record.title)
             }
-            Txt { x: 16; height: 56; strong: true; size: 23; text: "Плейлисты" }
-            Entry {
-                width: parent.width; artSize: 64; symbol: "plus"; record: ({title: "Новый плейлист"})
-                onChosen: actions.show("new")
+            Row {
+                width: parent.width - 20; x: 16; height: 56
+                Txt {
+                    height: parent.height; strong: true; width: parent.width - 48; size: 23
+                    text: collection.local ? "Мои плейлисты" : ["Плейлисты", "Альбомы", "Артисты"][collection.section]
+                }
+                Tool {
+                    icon: collection.local ? "link" : "repeat"; iconSize: 20
+                    label: collection.local ? "Открыть по ссылке" : "Обновить"
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: {
+                        if (collection.local) app.search()
+                        else {
+                            collection.feed.refresh()
+                            if (collection.section === 0) session.likes.refresh()
+                        }
+                    }
+                }
             }
             Entry {
-                width: parent.width; artSize: 64; symbol: "link"; record: ({title: "Открыть по ссылке"})
-                onChosen: app.search()
+                visible: collection.local || collection.section === 0
+                width: parent.width; artSize: 52; symbol: "plus"
+                record: ({title:"Новый плейлист", subtitle:collection.local ? "На устройстве" : "Приватный · Яндекс Музыка"})
+                onChosen: actions.show(collection.local ? "new" : "newCloud")
             }
         }
         delegate: Entry {
-            width: collection.width; artSize: 64; symbol: "list"
-            record: ({title:modelData.title, cover:modelData.items.length ? modelData.items[0].cover : "", subtitle:"Треков • " + modelData.items.length})
-            onChosen: app.local("local", modelData.title, modelData.id)
+            width: collection.width; artSize: 56
+            symbol: collection.local || collection.section === 0 ? "list" : collection.section === 1 ? "album" : "artist"
+            record: collection.local ? ({title:modelData.title, cover:modelData.items.length ? modelData.items[0].cover : "",
+                      subtitle:"Треков · " + modelData.items.length}) : modelData
+            onChosen: {
+                if (collection.local) app.local("local", modelData.title, modelData.id)
+                else app.detail(record, record.type === "playlist" ? "cloudPlaylist" : record.type)
+            }
+        }
+        footer: Status {
+            width: collection.width; visible: !collection.local && (busy || !!error || !view.count)
+            busy: !!collection.feed && collection.feed.busy
+            error: collection.feed ? collection.feed.failure : ""
+            onRetry: if (collection.feed) collection.feed.retry()
         }
     }
 }

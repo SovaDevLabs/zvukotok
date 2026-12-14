@@ -12,8 +12,8 @@ Window {
     property int tab: 0
     readonly property bool atHome: tab === 0 && pages.depth === 1
     readonly property bool mini: !atHome && !!deck.current
-    readonly property string loginUrl: "https://passport.yandex.ru/auth?lang=ru&retpath=https%3A%2F%2Fmusic.yandex.ru%2F"
-    readonly property string musicUrl: "https://music.yandex.ru/"
+    readonly property var history: session.signedIn ? session.history : library.history
+    readonly property var favourites: session.signedIn ? session.likes.items : library.likes
     readonly property color yellow: "#ffff00"
 
     function notify(message) {
@@ -26,29 +26,29 @@ Window {
     }
     function profile() { actions.show("profile") }
     function startMix(liked, autoplay) {
-        var list = liked ? library.likes : library.history
+        var list = liked ? favourites : history
         var seed = mix.seed(list, radio.key) || mix.seed(list, "")
         if (!seed) {
             if (autoplay) notify(liked ? "Сначала отметьте трек из каталога" : "Сначала послушайте трек из каталога")
             return
         }
+        session.stopWave()
         radio.title = liked ? "По моим лайкам" : "По истории"
         radio.autoplay = autoplay
         radio.continuation = false
         radio.open("similar", seed.id)
     }
-    function account(url) {
-        actions.hide()
-        if (radio.busy && !radio.continuation) radio.clear()
-        deck.pause()
-        Qt.inputMethod.hide()
-        web.targetPage = url
-        web.active = true
+    function wave() {
+        if (!session.signedIn) { login.open(true); return }
+        radio.clear()
+        gotoTab(0)
+        session.wave("", true)
     }
-    function full(track) {
-        if (!track || track.localUrl) return
-        var album = track.albumId ? "album/" + track.albumId + "/" : ""
-        account(musicUrl + album + "track/" + track.id)
+    function hasLike(t) {
+        return t && session.signedIn && !t.localUrl ? session.has(t) : library.has(t)
+    }
+    function concert(record) {
+        actions.show("concert", record)
     }
     function search(text) { pages.push(searchPage, {initial: text || ""}) }
     function detail(record, type) {
@@ -70,8 +70,9 @@ Window {
             if (importer.item) importer.item.cancel()
         } else if (web.active) {
             if (web.item) web.item.goBack()
-            else web.active = false
+            else login.cancelWeb()
         } else if (actions.visible) actions.hide()
+        else if (login.visible) login.close()
         else if (player.open) player.open = false
         else if (pages.depth > 1) { Qt.inputMethod.hide(); pages.pop() }
         else if (tab !== 0) gotoTab(0)
@@ -80,22 +81,105 @@ Window {
     }
     function options(track, playlistId) { actions.show("track", track, playlistId) }
     function like(track) {
+        if (session.signedIn && !track.localUrl) {
+            session.toggle(track)
+            return
+        }
         library.toggle(track)
         notify(library.has(track) ? "Сохранено на устройстве" : "Убрано из любимых")
     }
     onClosing: close.accepted = !back()
     Shortcut { sequences: ["Escape", "Back"]; onActivated: app.back() }
 
+    Loader {
+        id: accountLoader
+        active: false; asynchronous: true
+        source: "AccountBridge.qml"
+        onStatusChanged: if (status === Loader.Error) login.failed()
+    }
+    Session {
+        id: session
+        bridge: accountLoader.item
+        onWarning: app.notify(text)
+        onAuthenticated: {
+            radio.clear()
+            var resume = deck.current && !deck.current.localUrl && (deck.loaded || deck.resolving)
+            var autoplay = deck.playing || deck.resolving
+            if (login.resumeWave) {
+                deck.reset()
+                app.wave()
+            } else if (resume) {
+                deck.reset()
+                if (autoplay) deck.start()
+            } else if (!deck.current || (!deck.current.localUrl && !deck.playing)) {
+                session.wave("", false)
+            }
+        }
+        onEnded: {
+            radio.clear()
+            player.open = false
+            actions.hide()
+            app.gotoTab(0)
+            deck.reset()
+            deck.tracks = []
+            deck.index = -1
+            deck.sourceKind = ""
+            deck.tail = null
+            deck.origin = ""
+            if (chart.items.length) deck.setQueue(chart.items, 0, "Чарт", false)
+        }
+        onWaveReady: {
+            if (continuing) {
+                if (deck.sourceKind !== "wave") return
+                var seen = {}
+                deck.tracks.slice(-20).forEach(function(t) { seen[t.id] = true })
+                var fresh = items.filter(function(t) { return !seen[t.id] })
+                if (!fresh.length) return
+                var skip = Math.min(deck.index, Math.max(0, deck.tracks.length + fresh.length - 80))
+                deck.tracks = deck.tracks.slice(skip).concat(fresh)
+                deck.index -= skip
+            } else {
+                if (!autoplay && (deck.playing || deck.resolving || (deck.current && deck.current.localUrl))) return
+                deck.shuffle = false
+                deck.repeat = 0
+                deck.setQueue(items, 0, "Моя волна", autoplay, "wave")
+            }
+        }
+    }
+
     Playback {
         id: deck
+        accountBlocked: session.disconnecting
+        onMoreRequested: {
+            var liked = cursor.method === "likes"
+            var first = cursor.page * 50
+            var args = liked ? [cursor.ids.slice(first, first + 50)] : [cursor.key, cursor.page]
+            session.request(liked ? "liked_tracks" : "playlist", args, function(result) {
+                if (deck.tail !== cursor) return
+                if (result.ok) {
+                    var more = liked ? first + 50 < cursor.ids.length : result.more
+                    deck.extend(cursor, result.items.slice(), more)
+                } else {
+                    cursor.busy = false
+                    app.notify(session.message(result.error))
+                }
+            })
+        }
         onStarted: {
-            library.remember(track)
+            if (session.signedIn) session.remember(track)
+            else library.remember(track)
+            if (sourceKind === "wave") {
+                if (tracks.length - index <= 3) session.wave(tracks[tracks.length - 1].id, true)
+                return
+            }
+            session.stopWave()
             if (radio.busy && !radio.continuation) radio.clear()
             if (origin && origin === radio.title && tracks.length - index <= 4 && !radio.busy) {
                 radio.continuation = true
                 radio.open("similar", track.id)
             }
         }
+        onWaveEvent: session.request("feedback", [eventType, trackId, seconds])
         onProblem: app.notify(description)
     }
     Library { id: library }
@@ -109,7 +193,7 @@ Window {
         onReceived: {
             if (continuation && deck.origin !== title) return
             if (!continuation && !autoplay && (deck.resolving || deck.playing || deck.origin !== "Чарт")) return
-            var previous = continuation ? deck.tracks : library.history.slice(0, 10)
+            var previous = continuation ? deck.tracks : app.history.slice(0, 10)
             var batch = mix.fresh(items, previous, key)
             if (!batch.length) {
                 if (autoplay && !continuation) app.notify("Не нашлось новых похожих треков")
@@ -130,7 +214,7 @@ Window {
         onReceived: {
             if (!items.length || deck.current) return
             deck.setQueue(items, 0, "Чарт", false)
-            if (library.likes.length && !radio.busy) app.startMix(true, false)
+            if (!session.signedIn && library.likes.length && !radio.busy) app.startMix(true, false)
         }
     }
     Component { id: homePage; Home {} }
@@ -168,12 +252,15 @@ Window {
                 Tool {
                     height: 56; width: navigation.width / 4
                     icon: modelData; label: ["Моя волна", "Что послушать", "Концерты", "Коллекция"][index]
-                    tint: app.tab === index ? app.yellow : "#80ffffff"
+                    selected: app.tab === index
+                    iconSize: 26
+                    tint: selected ? app.yellow : "#a3a3aa"
                     onClicked: app.gotoTab(index)
                 }
             }
         }
         Player { id: player }
+        SignIn { id: login }
         Actions { id: actions }
         Rectangle {
             visible: toastTimer.running
@@ -209,14 +296,15 @@ Window {
         property string targetPage
         anchors.fill: parent; active: false
         source: "YandexView.qml"
-        onLoaded: { item.unit = app.unit; item.openPage(targetPage) }
+        onLoaded: { item.unit = app.unit; item.openPage(targetPage); targetPage = "" }
         onStatusChanged: if (status === Loader.Error) {
-            active = false
-            app.notify("Не удалось открыть встроенный браузер.")
+            login.cancelWeb()
+            app.notify("Не удалось открыть окно Яндекс ID.")
         }
         Connections {
             target: web.item
-            function onDismissed() { web.active = false }
+            function onDismissed() { login.cancelWeb() }
+            function onAuthorized(address) { login.returned(address) }
         }
     }
 }
