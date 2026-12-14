@@ -4,8 +4,11 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from yandex_music import Client
+from yandex_music.exceptions import UnauthorizedError
+from yandex_music.utils.request import Request
 
-_client = Client()
+_guest = Client(request=Request(headers={'X-Yandex-Music-Client': 'Zvukotok/0.3'}))
+_client = _guest
 _cache = {}
 _lock = Lock()
 
@@ -14,7 +17,7 @@ def use_client(client=None):
     """Drop signed links whenever the active account changes."""
     global _client
     with _lock:
-        _client = client if client is not None else Client()
+        _client = client if client is not None else _guest
         _cache.clear()
 
 
@@ -42,7 +45,14 @@ def resolve(track_id):
             return _cache[track_id][1]
 
     try:
-        options = client.tracks_download_info(track_id, timeout=7)
+        try:
+            options = client.tracks_download_info(track_id, timeout=7)
+        except UnauthorizedError:
+            if client is _guest:
+                return {}
+            # Keep publicly available samples playable if account audio is denied.
+            samples = _guest.tracks_download_info(track_id, timeout=7)
+            options = [entry for entry in samples if entry.preview is True]
         mp3 = [entry for entry in options if entry.codec == 'mp3']
         if not mp3:
             return {}

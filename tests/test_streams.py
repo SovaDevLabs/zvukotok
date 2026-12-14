@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 import streams
+from yandex_music.exceptions import UnauthorizedError
 
 
 def source(preview=True, rate=128, url="https://api.music.yandex.net/example"):
@@ -23,6 +24,14 @@ class ResolverTest(unittest.TestCase):
     def test_prefer_full_stream_if_provided(self, client):
         client.tracks_download_info.return_value = [source(rate=320), source(False)]
         self.assertFalse(streams.resolve("1")["preview"])
+
+    def test_denied_audio_only_uses_public_samples(self, client):
+        client.tracks_download_info.side_effect = UnauthorizedError('denied')
+        with patch.object(streams, '_guest') as guest:
+            guest.tracks_download_info.return_value = [source(False)]
+            self.assertEqual(streams.resolve("1"), {})
+            guest.tracks_download_info.return_value = [source(), source(False)]
+            self.assertTrue(streams.resolve("2")["preview"])
 
     def test_reject_invalid_uris(self, client):
         for url in ["http://api.music.yandex.net/x", "https://yandex.ru.example.com/x",
