@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QQmlApplicationEngine>
@@ -30,6 +31,8 @@ public:
 
 int main(int argc, char **argv)
 {
+    // The Ubuntu Touch multimedia plugin includes the complete stream URL in qDebug().
+    QLoggingCategory::setFilterRules(QStringLiteral("default.debug=false"));
     qputenv("PYTHONDONTWRITEBYTECODE", "1");
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QGuiApplication app(argc, argv);
