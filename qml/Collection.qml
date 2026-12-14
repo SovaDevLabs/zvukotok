@@ -42,7 +42,7 @@ Item {
                 Glyph { name: "user"; x: 16; anchors.verticalCenter: parent.verticalCenter; color: app.yellow }
                 Column {
                     x: 54; width: parent.width - 93; anchors.verticalCenter: parent.verticalCenter; spacing: 2
-                    Txt { width: parent.width; strong: true; text: "Подключить аккаунт" }
+                    Txt { width: parent.width; strong: true; text: "Войти с Яндекс ID" }
                     Txt { width: parent.width; color: "#acacb0"; size: 13; text: "Моя волна и коллекция Яндекса" }
                 }
                 Glyph { name: "chevron"; x: parent.width - 34; anchors.verticalCenter: parent.verticalCenter; color: "#a6a6a6" }

@@ -6,6 +6,7 @@ Item {
     property real unit: 1
     readonly property bool loading: browser.loading
     property bool failed: false
+    property bool completed: false
     signal dismissed()
     signal authorized(string address)
 
@@ -22,6 +23,15 @@ Item {
         failed = false
         browser.url = target
         browser.forceActiveFocus()
+    }
+
+    function handleReturn(address) {
+        if (!address.startsWith("https://oauth.yandex.ru/verification_code?")) return false
+        if (!completed) {
+            completed = true
+            Qt.callLater(function() { page.authorized(address) })
+        }
+        return true
     }
 
     function goBack() {
@@ -142,18 +152,17 @@ Item {
         onNavigationRequested: {
             if (!request.isMainFrame) return
             var address = request.url.toString()
-            if (address.startsWith("https://oauth.yandex.ru/verification_code?")) {
+            if (page.handleReturn(address) || !page.domain(address) || page.domain(address).startsWith("music."))
                 request.action = WebEngineView.IgnoreRequest
-                Qt.callLater(page.authorized, address)
-            } else if (!page.domain(address) || page.domain(address).startsWith("music.")) {
-                request.action = WebEngineView.IgnoreRequest
-            }
         }
+        // Some Qt 5 builds report an HTTP redirect only through urlChanged.
+        onUrlChanged: if (page.handleReturn(url.toString())) stop()
         onNewViewRequested: {
             if (request.userInitiated && page.domain(request.requestedUrl))
                 browser.url = request.requestedUrl
         }
         onLoadingChanged: {
+            if (page.completed) return
             if (loadRequest.status === WebEngineView.LoadStartedStatus)
                 page.failed = false
             else if (loadRequest.status === WebEngineView.LoadFailedStatus)

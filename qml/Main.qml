@@ -116,6 +116,7 @@ Window {
             }
         }
         onEnded: {
+            login.forget()
             radio.clear()
             player.open = false
             actions.hide()

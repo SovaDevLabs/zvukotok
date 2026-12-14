@@ -36,7 +36,7 @@ Item {
             ["library", "Коллекция", function() { app.gotoTab(3) }],
             ["close", "Выйти из аккаунта", function() { sheet.show("signout") }]
         ] : [
-            ["user", "Подключить аккаунт", function() { login.open() }],
+            ["user", "Войти с Яндекс ID", function() { login.open() }],
             ["library", "Музыка на устройстве", function() { app.gotoTab(3) }]
         ]
         if (mode === "signout" || mode === "forget") return [
