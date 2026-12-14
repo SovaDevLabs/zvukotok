@@ -56,7 +56,7 @@ Item {
         })
         if (mode === "add") {
             var choices = []
-            if (session.signedIn && !t.localUrl) {
+            if (session.signedIn && !session.playlists.restricted && !t.localUrl) {
                 choices.push(["plus", "Новый плейлист в Яндекс Музыке", function() { sheet.show("newCloud", t) }])
                 if (session.playlists.busy) choices.push(["clock", "Загрузка плейлистов…", function() {}])
                 if (session.playlists.failure) choices.push(["list", "Обновить плейлисты", function() {

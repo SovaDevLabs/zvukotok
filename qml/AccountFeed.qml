@@ -14,6 +14,7 @@ Item {
     property int page: 0
     property int serial: 0
     property string failure
+    property bool restricted: false
     signal received()
     function clear() {
         ++serial
@@ -24,6 +25,7 @@ Item {
         busy = false
         loaded = false
         failure = ""
+        restricted = false
     }
     function refresh() {
         clear()
@@ -49,6 +51,7 @@ Item {
         }
         owner.request(methodName, args, function(result) {
             if (!feed || seq !== feed.serial) return
+            restricted = !result.ok && result.error === "restricted"
             if (result.ok) {
                 if (result.ids) ids = result.ids.slice()
                 items = page ? items.concat(result.items.slice()) : result.items.slice()

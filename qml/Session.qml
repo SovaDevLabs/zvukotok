@@ -16,6 +16,7 @@ Item {
     property bool waveAutoplay: false
     property int waveSerial: 0
     readonly property bool signedIn: uid !== ""
+    readonly property bool cloudLikes: signedIn && !favourites.restricted
     property alias likes: favourites
     property alias playlists: lists
     property alias albums: records
@@ -157,7 +158,9 @@ Item {
             if (serial !== waveSerial) return
             waveBusy = false
             if (result.ok && result.items.length) waveReady(result.items.slice(), !!lastId, waveAutoplay)
-            else warning(result.ok ? "Волна пока не подобрала треки" : message(result.error))
+            else if (result.error === "restricted") {
+                if (waveAutoplay) warning("Яндекс не открыл приложению «Мою волну». Выберите другую подборку.")
+            } else warning(result.ok ? "Волна пока не подобрала треки" : message(result.error))
         })
     }
     function stopWave() { ++waveSerial; waveBusy = false }

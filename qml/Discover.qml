@@ -44,9 +44,9 @@ Item {
                         Column {
                             x: 80; width: parent.width - x - 4; anchors.verticalCenter: parent.verticalCenter
                             Txt { text: modelData; wrapMode: Text.WordWrap; width: parent.width; size: 16 }
-                            Txt { text: index === 0 && session.signedIn ? session.likes.ids.length : songs.length; color: "#80ffffff"; size: 14 }
+                            Txt { text: index === 0 && session.cloudLikes ? session.likes.ids.length : songs.length; color: "#80ffffff"; size: 14 }
                         }
-                        onClicked: app.local(index === 0 ? (session.signedIn ? "cloudLikes" : "likes") : "history", modelData)
+                        onClicked: app.local(index === 0 ? (session.cloudLikes ? "cloudLikes" : "likes") : "history", modelData)
                     }
                 }
             }

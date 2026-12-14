@@ -65,6 +65,13 @@ TestCase {
         verify(session.signedIn && !session.waveBusy)
         compare(calls.length, 0)
     }
+    function test_restrictedBackgroundWaveIsQuiet() {
+        call("account.likes").reply({ok:true, ids:[], items:[]})
+        session.wave("", false)
+        call("account.wave").reply({ok:false, error:"restricted"})
+        compare(warnings.count, 0)
+        verify(session.signedIn && !session.waveBusy)
+    }
     function test_pages() {
         var ids = []
         for (var n = 0; n < 52; ++n) ids.push(String(n))

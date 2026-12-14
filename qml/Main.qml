@@ -13,7 +13,7 @@ Window {
     readonly property bool atHome: tab === 0 && pages.depth === 1
     readonly property bool mini: !atHome && !!deck.current
     readonly property var history: session.signedIn ? session.history : library.history
-    readonly property var favourites: session.signedIn ? session.likes.items : library.likes
+    readonly property var favourites: session.cloudLikes ? session.likes.items : library.likes
     readonly property color yellow: "#ffff00"
 
     function notify(message) {
@@ -45,7 +45,7 @@ Window {
         session.wave("", true)
     }
     function hasLike(t) {
-        return t && session.signedIn && !t.localUrl ? session.has(t) : library.has(t)
+        return t && session.cloudLikes && !t.localUrl ? session.has(t) : library.has(t)
     }
     function concert(record) {
         actions.show("concert", record)
@@ -81,7 +81,7 @@ Window {
     }
     function options(track, playlistId) { actions.show("track", track, playlistId) }
     function like(track) {
-        if (session.signedIn && !track.localUrl) {
+        if (session.cloudLikes && !track.localUrl) {
             session.toggle(track)
             return
         }

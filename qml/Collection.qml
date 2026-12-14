@@ -3,8 +3,14 @@ import QtQuick 2.15
 Item {
     id: collection
     property int section: 0
-    readonly property bool local: !session.signedIn || section === 3
-    readonly property var feed: local ? null : [session.playlists, session.albums, session.artists][section]
+    readonly property var feed: session.signedIn && section < 3
+                                ? [session.playlists, session.albums, session.artists][section] : null
+    readonly property bool local: !feed
+    readonly property bool denied: !!feed && feed.restricted
+    function selectSection(index) {
+        section = index
+        chips.positionViewAtIndex(index, ListView.Contain)
+    }
     function load() {
         if (feed) feed.ensure()
         view.positionViewAtBeginning()
@@ -21,16 +27,13 @@ Item {
         model: ["Плейлисты", "Альбомы", "Артисты", "На устройстве"]
         delegate: Pill {
             y: 4; height: 36; text: modelData; primary: index === collection.section
-            onClicked: {
-                collection.section = index
-                chips.positionViewAtIndex(index, ListView.Contain)
-            }
+            onClicked: collection.selectSection(index)
         }
     }
     ListView {
         id: view
         width: parent.width; y: chips.y + chips.height; height: parent.height - y; clip: true
-        model: collection.local ? library.lists : collection.feed.items
+        model: collection.feed ? collection.feed.items : library.lists
         reuseItems: true; cacheBuffer: 150
         header: Column {
             width: collection.width
@@ -55,7 +58,7 @@ Item {
                     model: ["Мне нравится", "История"]
                     Rectangle {
                         width: (collection.width - 42) / 2; height: 120; radius: 16; clip: true
-                        property bool cloud: !collection.local && index === 0
+                        property bool cloud: !collection.local && session.cloudLikes && index === 0
                         property var songs: index === 1 ? (collection.local ? library.history : app.history) : cloud ? app.favourites : library.likes
                         gradient: Gradient {
                             GradientStop { position: 0; color: index ? "#234c6d" : "#8a294c" }
@@ -70,7 +73,8 @@ Item {
                             Txt { width: parent.width; text: modelData; strong: true; size: 17 }
                             Txt {
                                 color: "#beffffff"; size: 13
-                                text: cloud && session.likes.busy ? "Загрузка…" : cloud && session.likes.failure ? "Повторить" :
+                                text: !index && !collection.local && session.likes.restricted ? "На устройстве" :
+                                      cloud && session.likes.busy ? "Загрузка…" : cloud && session.likes.failure ? "Повторить" :
                                       "Треков · " + (cloud ? session.likes.ids.length : songs.length)
                             }
                         }
@@ -110,7 +114,7 @@ Item {
                 }
             }
             Entry {
-                visible: collection.local || collection.section === 0
+                visible: collection.local || (collection.section === 0 && !collection.denied)
                 width: parent.width; artSize: 52; symbol: "plus"
                 record: ({title:"Новый плейлист", subtitle:collection.local ? "На устройстве" : "Приватный · Яндекс Музыка"})
                 onChosen: actions.show(collection.local ? "new" : "newCloud")
@@ -119,18 +123,29 @@ Item {
         delegate: Entry {
             width: collection.width; artSize: 56
             symbol: collection.local || collection.section === 0 ? "list" : collection.section === 1 ? "album" : "artist"
-            record: collection.local ? ({title:modelData.title, cover:modelData.items.length ? modelData.items[0].cover : "",
+            record: modelData && modelData.items ? ({title:modelData.title, cover:modelData.items.length ? modelData.items[0].cover : "",
                       subtitle:"Треков · " + modelData.items.length}) : modelData
             onChosen: {
                 if (collection.local) app.local("local", modelData.title, modelData.id)
                 else app.detail(record, record.type === "playlist" ? "cloudPlaylist" : record.type)
             }
         }
-        footer: Status {
-            width: collection.width; visible: !collection.local && (busy || !!error || !view.count)
-            busy: !!collection.feed && collection.feed.busy
-            error: collection.feed ? collection.feed.failure : ""
-            onRetry: if (collection.feed) collection.feed.retry()
+        footer: Column {
+            width: collection.width; spacing: 8
+            Status {
+                width: parent.width; visible: !collection.local && (busy || !!error || !view.count)
+                busy: !!collection.feed && collection.feed.busy
+                error: collection.denied ? "Яндекс не открыл приложению этот раздел коллекции." :
+                       collection.feed ? collection.feed.failure : ""
+                onRetry: if (collection.feed) collection.feed.retry()
+            }
+            Pill {
+                visible: collection.denied
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Музыка на устройстве"
+                primary: true
+                onClicked: collection.selectSection(3)
+            }
         }
     }
 }
