@@ -36,6 +36,20 @@ def _request(operation=None, *, guest=False):
             try:
                 return operation(*args, **kwargs)
             except UnauthorizedError:
+                # The SDK maps both 401 and 403 here. A private playlist can be
+                # inaccessible even when the account itself is still valid.
+                if guest or _client is None:
+                    return _error('auth')
+                if operation.__name__ == 'feedback':
+                    return _error('unavailable')
+                try:
+                    status = _client.account_status(timeout=_TIMEOUT)
+                except UnauthorizedError:
+                    return _error('auth')
+                except Exception:
+                    return _error('network')
+                if status and status.account and str(status.account.uid) == str(_client.account_uid):
+                    return _error('unavailable')
                 return _error('auth')
             except (BadRequestError, NotFoundError):
                 return _error('unavailable')

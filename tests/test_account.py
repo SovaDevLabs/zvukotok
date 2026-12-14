@@ -48,6 +48,12 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(account.login('fixture'), {'ok': True, 'name': 'Лена', 'uid': '9', 'plus': True})
         self.get.reset_mock()
 
+    def test_denied_operation_does_not_invalidate_account(self):
+        self.get.side_effect = [UnauthorizedError('not permitted'), self.get.return_value]
+        self.assertEqual(account.playlist('123:4')['error'], 'unavailable')
+        self.assertEqual(self.get.call_count, 2)
+        self.assertIs(streams._client, self.client)
+
     def test_guest_and_expired_identity(self):
         self.get.side_effect = UnauthorizedError('private detail')
         self.assertEqual(account.likes(), {'ok': False, 'error': 'auth'})
