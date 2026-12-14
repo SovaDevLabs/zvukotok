@@ -138,7 +138,7 @@ QVariantMap item(const QString &type, const QJsonObject &obj)
         {"type", type}, {"id", id}, {"title", title}, {"subtitle", subtitle},
         {"cover", resource(cover, "400x400")}, {"portrait", resource(portrait, "600x600")},
         {"artistId", textId(artist.value("id"))}, {"albumId", textId(album.value("id"))},
-        {"durationMs", obj.value("durationMs").toInt()},
+        {"albumTitle", album.value("title").toString()}, {"durationMs", obj.value("durationMs").toInt()},
         {"explicit", obj.value("explicit").toBool() || obj.value("contentWarning") == "explicit"
                      || obj.value("disclaimers").toArray().contains("explicit")},
         {"available", obj.value("available").toBool(true)},

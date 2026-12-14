@@ -1,0 +1,157 @@
+import QtQuick 2.15
+import QtQuick.Window 2.15
+import QtQuick.Controls 2.15
+
+Window {
+    id: app
+    width: 390; height: 800
+    visible: true
+    color: "black"
+    title: "Звукоток"
+    property real unit: Math.max(0.7, Math.min(width / 382, height / 646))
+    property int tab: 0
+    readonly property bool atHome: tab === 0 && pages.depth === 1
+    readonly property bool mini: !atHome && !!deck.current
+    readonly property string loginUrl: "https://passport.yandex.ru/auth?lang=ru&retpath=https%3A%2F%2Fmusic.yandex.ru%2F"
+    readonly property string musicUrl: "https://music.yandex.ru/"
+    readonly property color yellow: "#ffff00"
+
+    function notify(message) {
+        toastText.text = message
+        toastTimer.restart()
+    }
+    function time(ms) {
+        var seconds = Math.max(0, Math.floor(ms / 1000))
+        return Math.floor(seconds / 60) + ":" + ("0" + seconds % 60).slice(-2)
+    }
+    function profile() { actions.show("profile") }
+    function account(url) {
+        actions.hide()
+        deck.pause()
+        Qt.inputMethod.hide()
+        web.targetPage = url
+        web.active = true
+    }
+    function full(track) {
+        if (!track || track.localUrl) return
+        var album = track.albumId ? "album/" + track.albumId + "/" : ""
+        account(musicUrl + album + "track/" + track.id)
+    }
+    function search(text) { pages.push(searchPage, {initial: text || ""}) }
+    function detail(record, type) {
+        player.open = false
+        pages.push(songsPage, {entry: record, kind: type || record.type})
+    }
+    function local(type, title, id) { detail({title: title, id: id || ""}, type) }
+    function showPlayer() { if (deck.current) player.open = true }
+    function gotoTab(n) {
+        Qt.inputMethod.hide()
+        if (pages.depth > 1) pages.pop(null, StackView.Immediate)
+        if (n !== tab) {
+            tab = n
+            pages.replace([homePage, discoverPage, concertsPage, collectionPage][tab], {}, StackView.Immediate)
+        }
+    }
+    function back() {
+        if (web.active) {
+            if (web.item) web.item.goBack()
+            else web.active = false
+        } else if (actions.visible) actions.hide()
+        else if (player.open) player.open = false
+        else if (pages.depth > 1) { Qt.inputMethod.hide(); pages.pop() }
+        else if (tab !== 0) gotoTab(0)
+        else return false
+        return true
+    }
+    function options(track, playlistId) { actions.show("track", track, playlistId) }
+    function like(track) {
+        library.toggle(track)
+        notify(library.has(track) ? "Сохранено на устройстве" : "Убрано из любимых")
+    }
+    onClosing: close.accepted = !back()
+    Shortcut { sequences: ["Escape", "Back"]; onActivated: app.back() }
+
+    Playback {
+        id: deck
+        onStarted: library.remember(track)
+        onProblem: app.notify(description)
+    }
+    Library { id: library }
+    Feed {
+        id: chart
+        Component.onCompleted: open("chart")
+        onReceived: if (items.length && !deck.current) deck.setQueue(items, 0, "Чарт", false)
+    }
+    Component { id: homePage; Home {} }
+    Component { id: discoverPage; Discover {} }
+    Component { id: concertsPage; Concerts {} }
+    Component { id: collectionPage; Collection {} }
+    Component { id: searchPage; Search {} }
+    Component { id: songsPage; Songs {} }
+
+    Item {
+        id: frame
+        width: Math.min(540, app.width / app.unit)
+        height: app.height / app.unit
+        anchors.centerIn: parent
+        scale: app.unit
+        StackView {
+            id: pages
+            width: parent.width; height: navigation.y - (app.mini ? 70 : 0)
+            clip: true
+            initialItem: homePage
+            focus: true
+            pushEnter: Transition { NumberAnimation { property: "x"; from: frame.width; to: 0; duration: 180; easing.type: Easing.OutCubic } }
+            pushExit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 100 } }
+            popEnter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+            popExit: Transition { NumberAnimation { property: "x"; from: 0; to: frame.width; duration: 160; easing.type: Easing.OutCubic } }
+        }
+        MiniPlayer { visible: app.mini; x: 12; y: navigation.y - 66; width: parent.width - 24; height: 60 }
+        Row {
+            id: navigation
+            anchors.bottom: parent.bottom
+            height: 56; width: parent.width
+            Repeater {
+                model: ["wave", "discover", "ticket", "library"]
+                Tool {
+                    height: 56; width: navigation.width / 4
+                    icon: modelData; label: ["Моя волна", "Что послушать", "Концерты", "Коллекция"][index]
+                    tint: app.tab === index ? app.yellow : "#80ffffff"
+                    onClicked: app.gotoTab(index)
+                }
+            }
+        }
+        Player { id: player }
+        Actions { id: actions }
+        Rectangle {
+            visible: toastTimer.running
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height - height - (app.mini && !player.open ? 138 : 72)
+            width: Math.min(parent.width - 32, toastText.implicitWidth + 32)
+            height: toastText.height + 24; radius: 16
+            color: "#f2393939"
+            Txt {
+                id: toastText
+                anchors.centerIn: parent; width: Math.min(implicitWidth, frame.width - 64)
+                size: 14; wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+            }
+            Timer { id: toastTimer; interval: 3100 }
+        }
+    }
+    Loader {
+        id: web
+        property string targetPage
+        anchors.fill: parent; active: false
+        source: "YandexView.qml"
+        onLoaded: { item.unit = app.unit; item.openPage(targetPage) }
+        onStatusChanged: if (status === Loader.Error) {
+            active = false
+            app.notify("Не удалось открыть встроенный браузер.")
+        }
+        Connections {
+            target: web.item
+            function onDismissed() { web.active = false }
+        }
+    }
+}
